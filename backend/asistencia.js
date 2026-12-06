@@ -1,3 +1,4 @@
+// Bloque B - Marcación e historial de asistencia
 'use strict';
 /**
  * λ partner-asistencia  ->  API Gateway: /asistencia/{proxy+}
