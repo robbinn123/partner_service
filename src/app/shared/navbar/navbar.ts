@@ -15,7 +15,12 @@ export class Navbar {
   private router = inject(Router);
 
   get usuario(): Usuario | null {
-    return this.authService.getUsuarioActual();
+    return this.authService.usuarioActual();
+  }
+
+  get etiquetaRol(): string {
+    const rol = this.usuario?.rol;
+    return rol === 'COORDINADOR_OPERACIONES' ? 'Coordinador' : rol === 'SUPERVISOR' ? 'Supervisor' : 'Asesor';
   }
 
   cerrarSesion(): void {

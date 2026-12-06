@@ -1,16 +1,17 @@
 <div class="row g-4">
-  <div class="col-md-5">
+  <section class="col-12 col-lg-5" aria-labelledby="titulo-solicitud">
     <div class="card card-corporativa p-4 bg-white">
-      <h5 class="fw-bold mb-1"><i class="bi bi-file-earmark-plus text-primary me-2"></i>Nueva Solicitud / Justificación</h5>
+      <h1 id="titulo-solicitud" class="h5 fw-bold mb-1"><i class="bi bi-file-earmark-plus text-primary me-2" aria-hidden="true"></i>Nueva Solicitud / Justificación</h1>
       <p class="text-muted small mb-3">Registra descansos médicos, permisos o justifica una omisión de salida.</p>
 
-      <div *ngIf="mensajeExito" class="alert alert-success py-2 small">{{ mensajeExito }}</div>
+      <div *ngIf="mensajeExito" class="alert alert-success py-2 small" role="status">{{ mensajeExito }}</div>
+      <div *ngIf="mensajeError" class="alert alert-danger py-2 small" role="alert">{{ mensajeError }}</div>
 
       <form [formGroup]="form" (ngSubmit)="enviarSolicitud()">
         <div class="mb-3">
-          <label class="form-label fw-semibold">Tipo de Solicitud</label>
-          <select class="form-select" formControlName="tipo">
-            <option value="JUSTIFICACION">Justificación de Falta / Omisión de Salida</option>
+          <label class="form-label fw-semibold" for="tipo">Tipo de Solicitud</label>
+          <select id="tipo" class="form-select" formControlName="tipo">
+            <option value="JUSTIFICACION">Justificación (tardanza por falla técnica, falta u omisión de salida)</option>
             <option value="MEDICO">Descanso / Cita Médica</option>
             <option value="PERSONAL">Permiso Personal</option>
           </select>
@@ -18,66 +19,65 @@
 
         <div class="row g-2 mb-3">
           <div class="col-6">
-            <label class="form-label fw-semibold">Fecha Inicio</label>
-            <input type="date" class="form-control" formControlName="fecha_inicio">
+            <label class="form-label fw-semibold" for="fecha-inicio">Fecha Inicio</label>
+            <input id="fecha-inicio" type="date" class="form-control" formControlName="fecha_inicio">
           </div>
           <div class="col-6">
-            <label class="form-label fw-semibold">Fecha Fin</label>
-            <input type="date" class="form-control" formControlName="fecha_fin">
+            <label class="form-label fw-semibold" for="fecha-fin">Fecha Fin</label>
+            <input id="fecha-fin" type="date" class="form-control" formControlName="fecha_fin">
           </div>
-          <div class="col-12 text-danger small" *ngIf="form.errors?.['rangoInvalido']">
+          <div class="col-12 text-danger small" role="alert" *ngIf="form.errors?.['rangoInvalido']">
             La fecha de fin no puede ser anterior a la fecha de inicio.
           </div>
         </div>
 
         <div class="mb-3">
-          <label class="form-label fw-semibold">Motivo Detallado (mín. 10 caracteres)</label>
-          <textarea rows="3" class="form-control" formControlName="motivo"
+          <label class="form-label fw-semibold" for="motivo">Motivo Detallado (mín. 10 caracteres)</label>
+          <textarea id="motivo" rows="3" maxlength="500" class="form-control" formControlName="motivo"
                     placeholder="Detalle el motivo o adjunte número de descanso médico..."></textarea>
           <div class="text-danger small" *ngIf="form.get('motivo')?.touched && form.get('motivo')?.invalid">
             Describa el motivo con al menos 10 caracteres.
           </div>
         </div>
 
-        <button type="submit" class="btn btn-primary w-100 fw-semibold">Enviar Solicitud a RR.HH.</button>
+        <button type="submit" class="btn btn-primary w-100 fw-semibold" [disabled]="enviando">
+          <span *ngIf="enviando" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Enviar Solicitud a Operaciones
+        </button>
       </form>
     </div>
-  </div>
+  </section>
 
-  <div class="col-md-7">
+  <section class="col-12 col-lg-7" aria-labelledby="titulo-mis-solicitudes">
     <div class="card card-corporativa p-4 bg-white">
-      <h5 class="fw-bold mb-3">Mis Solicitudes Registradas</h5>
+      <h2 id="titulo-mis-solicitudes" class="h5 fw-bold mb-3">Mis Solicitudes Registradas</h2>
       <div class="table-responsive">
         <table class="table table-hover align-middle small">
+          <caption class="visually-hidden">Solicitudes de permiso del colaborador</caption>
           <thead class="table-light">
             <tr>
-              <th>Tipo</th>
-              <th>Fechas</th>
-              <th>Motivo</th>
-              <th>Estado</th>
-              <th>Respuesta RR.HH.</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Fechas</th>
+              <th scope="col">Motivo</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Respuesta de Operaciones</th>
             </tr>
           </thead>
           <tbody>
             <tr *ngFor="let p of misPermisos">
               <td class="fw-semibold">{{ p.tipo }}</td>
-              <td>{{ p.fecha_inicio }} al {{ p.fecha_fin }}</td>
+              <td class="text-nowrap">{{ p.fecha_inicio }}<br>al {{ p.fecha_fin }}</td>
               <td>{{ p.motivo }}</td>
               <td>
-                <span class="badge"
-                      [ngClass]="{
-                        'bg-secondary': p.estado === 'PENDIENTE',
-                        'bg-success': p.estado === 'APROBADO',
-                        'bg-danger': p.estado === 'RECHAZADO'
-                      }">
-                  {{ p.estado }}
-                </span>
+                <span class="badge permiso-{{ p.estado | lowercase }}">{{ p.estado }}</span>
               </td>
-              <td class="text-muted">{{ p.observacion_rrhh || 'En revisión' }}</td>
+              <td class="text-muted">{{ p.observacion_rrhh || 'En revisión' }}<div *ngIf="p.evaluador_nombre" class="small">— {{ p.evaluador_nombre }}</div></td>
+            </tr>
+            <tr *ngIf="misPermisos.length === 0">
+              <td colspan="5" class="text-center text-muted py-3">Aún no registras solicitudes.</td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
-  </div>
+  </section>
 </div>

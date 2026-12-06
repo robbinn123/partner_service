@@ -1,55 +1,66 @@
 <div class="row justify-content-center">
-  <div class="col-md-7">
-    <div class="card card-corporativa p-4 bg-white">
-      <h4 class="fw-bold mb-1"><i class="bi bi-person-plus-fill text-primary me-2"></i>Alta de Colaborador</h4>
-      <p class="text-muted small mb-3">Complete sus datos laborales y modalidad contractual.</p>
+  <div class="col-12 col-lg-8 col-xl-7">
+    <div class="card card-corporativa p-3 p-md-4 bg-white">
+      <h1 class="h4 fw-bold mb-1"><i class="bi bi-person-plus-fill text-primary me-2" aria-hidden="true"></i>Alta de Colaborador</h1>
+      <p class="text-muted small mb-3">Complete sus datos laborales y modalidad contractual. Los campos son obligatorios.</p>
 
-      <div *ngIf="mensajeError" class="alert alert-danger py-2">{{ mensajeError }}</div>
-      <div *ngIf="mensajeExito" class="alert alert-success py-2">{{ mensajeExito }}</div>
+      <div *ngIf="mensajeError" class="alert alert-danger py-2" role="alert">{{ mensajeError }}</div>
+      <div *ngIf="mensajeExito" class="alert alert-success py-2" role="status">{{ mensajeExito }}</div>
 
-      <form [formGroup]="form" (ngSubmit)="registrar()">
+      <form [formGroup]="form" (ngSubmit)="registrar()" novalidate>
         <div class="row g-3">
-          <div class="col-md-4">
-            <label class="form-label fw-semibold">DNI (8 dígitos)</label>
-            <input type="text" maxlength="8" class="form-control" formControlName="dni" placeholder="72345678">
-            <div class="text-danger small" *ngIf="form.get('dni')?.touched && form.get('dni')?.invalid">
-              Ingrese 8 dígitos numéricos.
+          <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="dni">DNI (8 dígitos)</label>
+            <input id="dni" type="text" inputmode="numeric" maxlength="8" class="form-control" formControlName="dni"
+                   placeholder="72345678" [attr.aria-invalid]="invalido('dni')" aria-describedby="dni-error">
+            <div id="dni-error" class="text-danger small" *ngIf="invalido('dni')">Ingrese 8 dígitos numéricos.</div>
+            <div class="small mt-1" aria-live="polite">
+              <span *ngIf="consultandoDni" class="text-muted"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Consultando RENIEC...</span>
+              <span *ngIf="!consultandoDni && estadoDni === 'validado'" class="text-success"><i class="bi bi-patch-check-fill me-1" aria-hidden="true"></i>{{ mensajeDni }}</span>
+              <span *ngIf="!consultandoDni && (estadoDni === 'no-encontrado' || estadoDni === 'error')" class="text-warning-emphasis"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ mensajeDni }}</span>
             </div>
           </div>
 
-          <div class="col-md-4">
-            <label class="form-label fw-semibold">Nombres</label>
-            <input type="text" class="form-control" formControlName="nombres">
+          <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="nombres">Nombres</label>
+            <input id="nombres" type="text" class="form-control" formControlName="nombres" autocomplete="given-name"
+                   [attr.aria-invalid]="invalido('nombres')">
+            <div class="text-danger small" *ngIf="invalido('nombres')">Mínimo 2 caracteres.</div>
           </div>
 
-          <div class="col-md-4">
-            <label class="form-label fw-semibold">Apellidos</label>
-            <input type="text" class="form-control" formControlName="apellidos">
+          <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="apellidos">Apellidos</label>
+            <input id="apellidos" type="text" class="form-control" formControlName="apellidos" autocomplete="family-name"
+                   [attr.aria-invalid]="invalido('apellidos')">
+            <div class="text-danger small" *ngIf="invalido('apellidos')">Mínimo 2 caracteres.</div>
           </div>
 
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Correo Corporativo</label>
-            <input type="email" class="form-control" formControlName="correo" placeholder="nombre@asiscorp.pe">
+          <div class="col-12 col-md-6">
+            <label class="form-label fw-semibold" for="correo-reg">Correo Corporativo</label>
+            <input id="correo-reg" type="email" class="form-control" formControlName="correo" placeholder="nombre@asiscorp.pe"
+                   autocomplete="email" [attr.aria-invalid]="invalido('correo')">
+            <div class="text-danger small" *ngIf="invalido('correo')">Ingrese un correo válido.</div>
           </div>
 
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Contraseña (mín. 6 caracteres)</label>
-            <input type="password" class="form-control" formControlName="password">
+          <div class="col-12 col-md-6">
+            <label class="form-label fw-semibold" for="password-reg">Contraseña</label>
+            <input id="password-reg" type="password" class="form-control" formControlName="password" autocomplete="new-password"
+                   [attr.aria-invalid]="invalido('password')" aria-describedby="password-ayuda">
+            <div id="password-ayuda" class="small" [class.text-danger]="invalido('password')" [class.text-muted]="!invalido('password')">
+              Entre 8 y 64 caracteres, con letras y números.
+            </div>
           </div>
 
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Área / Departamento</label>
-            <select class="form-select" formControlName="area">
-              <option value="Sistemas">Sistemas y TI</option>
-              <option value="Operaciones">Operaciones</option>
-              <option value="Atención al Cliente">Atención al Cliente</option>
-              <option value="Finanzas">Finanzas</option>
+          <div class="col-12 col-md-6">
+            <label class="form-label fw-semibold" for="area">Área / Departamento</label>
+            <select id="area" class="form-select" formControlName="area_id">
+              <option *ngFor="let a of areas" [ngValue]="a.area_id">{{ a.nombre }}</option>
             </select>
           </div>
 
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Modalidad de Jornada</label>
-            <select class="form-select" formControlName="tipo_jornada">
+          <div class="col-12 col-md-6">
+            <label class="form-label fw-semibold" for="jornada">Modalidad de Jornada</label>
+            <select id="jornada" class="form-select" formControlName="tipo_jornada">
               <option value="FULL_TIME">Full Time (8 horas)</option>
               <option value="SEMI_FULL">Semi Full (6 horas)</option>
               <option value="PART_TIME">Part Time (4 horas)</option>
@@ -63,15 +74,17 @@
                 Autorizo el tratamiento de mis datos personales y control de asistencia conforme a la <strong>Ley N.º 29733 (Ley de Protección de Datos Personales)</strong> y al <strong>D.S. N.º 004-2006-TR</strong>.
               </label>
             </div>
-            <div class="text-danger small" *ngIf="form.get('acepto_ley_datos')?.touched && form.get('acepto_ley_datos')?.invalid">
+            <div class="text-danger small" *ngIf="invalido('acepto_ley_datos')">
               Debe aceptar el consentimiento de la Ley N.º 29733 para continuar.
             </div>
           </div>
         </div>
 
-        <div class="d-flex justify-content-between align-items-center mt-4">
+        <div class="d-flex flex-column flex-sm-row justify-content-between gap-2 mt-4">
           <a routerLink="/login" class="btn btn-outline-secondary">Volver al Login</a>
-          <button type="submit" class="btn btn-primary fw-semibold px-4">Completar Registro</button>
+          <button type="submit" class="btn btn-primary fw-semibold px-4" [disabled]="cargando">
+            <span *ngIf="cargando" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Completar Registro
+          </button>
         </div>
       </form>
     </div>

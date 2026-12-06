@@ -1,78 +1,88 @@
+<h1 class="h4 fw-bold mb-3"><i class="bi bi-calendar3 text-primary me-2" aria-hidden="true"></i>Mi Historial de Asistencias</h1>
+
 <div class="row g-3 mb-4">
-  <div class="col-md-3">
-    <div class="card card-corporativa p-3 bg-white border-start border-success border-4">
+  <div class="col-6 col-md-3">
+    <div class="card card-corporativa p-3 bg-white border-start border-success border-4 h-100">
       <span class="text-muted small">Asistencias Puntuales</span>
-      <h3 class="fw-bold text-success mb-0">{{ totalPuntuales }}</h3>
+      <p class="h3 fw-bold text-success mb-0">{{ contar('PUNTUAL') }}</p>
     </div>
   </div>
-  <div class="col-md-3">
-    <div class="card card-corporativa p-3 bg-white border-start border-warning border-4">
+  <div class="col-6 col-md-3">
+    <div class="card card-corporativa p-3 bg-white border-start border-warning border-4 h-100">
       <span class="text-muted small">Días con Tardanza</span>
-      <h3 class="fw-bold text-warning mb-0">{{ totalTardanzas }}</h3>
+      <p class="h3 fw-bold text-warning mb-0">{{ contar('TARDANZA') }}</p>
     </div>
   </div>
-  <div class="col-md-3">
-    <div class="card card-corporativa p-3 bg-white border-start border-danger border-4">
-      <span class="text-muted small">Faltas (Entrada / Salida)</span>
-      <h3 class="fw-bold text-danger mb-0">{{ totalFaltas }}</h3>
+  <div class="col-6 col-md-3">
+    <div class="card card-corporativa p-3 bg-white border-start border-danger border-4 h-100">
+      <span class="text-muted small">Faltas / Justificadas</span>
+      <p class="h3 fw-bold text-danger mb-0">{{ contar('FALTA') }} <span class="fs-6 text-info">/ {{ contar('JUSTIFICADO') }}</span></p>
     </div>
   </div>
-  <div class="col-md-3">
-    <div class="card card-corporativa p-3 bg-white border-start border-primary border-4">
-      <span class="text-muted small">Minutos Tardanza Acum.</span>
-      <h3 class="fw-bold text-primary mb-0">{{ minutosTardanzaAcumulados }} min</h3>
+  <div class="col-6 col-md-3">
+    <div class="card card-corporativa p-3 bg-white border-start border-primary border-4 h-100">
+      <span class="text-muted small">Tardanza Acumulada</span>
+      <p class="h3 fw-bold text-primary mb-0">{{ deudaHoraria }} <span class="fs-6 text-muted">hh:mm</span></p>
     </div>
   </div>
 </div>
 
-<div class="card card-corporativa p-4 bg-white">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-    <h5 class="fw-bold mb-0"><i class="bi bi-calendar3 text-primary me-2"></i>Mi Historial de Asistencias</h5>
-    <div class="d-flex align-items-center gap-2">
-      <label class="small fw-semibold">Filtrar por estado:</label>
-      <select class="form-select form-select-sm w-auto" [(ngModel)]="filtroEstado">
+<div class="card card-corporativa p-3 p-md-4 bg-white">
+  <form class="row g-2 align-items-end mb-3" (ngSubmit)="cargar()">
+    <div class="col-6 col-md-3">
+      <label class="small fw-semibold" for="desde">Desde</label>
+      <input id="desde" name="desde" type="date" class="form-control form-control-sm" [(ngModel)]="desde">
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="small fw-semibold" for="hasta">Hasta</label>
+      <input id="hasta" name="hasta" type="date" class="form-control form-control-sm" [(ngModel)]="hasta">
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="small fw-semibold" for="estado">Estado</label>
+      <select id="estado" name="estado" class="form-select form-select-sm" [(ngModel)]="filtroEstado">
         <option value="TODOS">Todos los estados</option>
         <option value="PUNTUAL">Puntual</option>
         <option value="TARDANZA">Tardanza</option>
         <option value="FALTA">Falta</option>
+        <option value="JUSTIFICADO">Justificado</option>
       </select>
     </div>
-  </div>
+    <div class="col-6 col-md-3">
+      <button type="submit" class="btn btn-primary btn-sm w-100" [disabled]="cargando">
+        <i class="bi bi-search me-1" aria-hidden="true"></i>Consultar
+      </button>
+    </div>
+  </form>
+
+  <div *ngIf="error" class="alert alert-danger py-2" role="alert">{{ error }}</div>
 
   <div class="table-responsive">
     <table class="table table-hover align-middle">
+      <caption class="visually-hidden">Historial de marcaciones del colaborador</caption>
       <thead class="table-light">
         <tr>
-          <th>Fecha</th>
-          <th>Hora Ingreso</th>
-          <th>Hora Salida</th>
-          <th>Min. Tardanza</th>
-          <th>Estado</th>
-          <th>Observación del Sistema</th>
+          <th scope="col">Fecha</th>
+          <th scope="col">Turno</th>
+          <th scope="col">Hora Ingreso</th>
+          <th scope="col">Hora Salida</th>
+          <th scope="col">Min. Tardanza</th>
+          <th scope="col">Estado</th>
+          <th scope="col">Observación del Sistema</th>
         </tr>
       </thead>
       <tbody>
+        <tr *ngIf="cargando"><td colspan="7" class="text-center py-3"><span class="spinner-border spinner-border-sm" role="status" aria-label="Cargando"></span></td></tr>
         <tr *ngFor="let item of registrosFiltrados">
-          <td class="fw-semibold">{{ item.fecha }}</td>
+          <td class="fw-semibold text-nowrap">{{ item.fecha }}</td>
+          <td class="small text-muted">{{ item.turno || '-' }}</td>
           <td>{{ item.hora_ingreso || '--:--' }}</td>
           <td>{{ item.hora_salida || '--:--' }}</td>
           <td>{{ item.minutos_tardanza }} min</td>
-          <td>
-            <span class="badge"
-                  [ngClass]="{
-                    'bg-success': item.estado === 'PUNTUAL',
-                    'bg-warning text-dark': item.estado === 'TARDANZA',
-                    'bg-danger': item.estado === 'FALTA'
-                  }">
-              {{ item.estado }}
-            </span>
-          </td>
-          <td class="small text-muted">
-            {{ item.observacion_sistema || 'Jornada regular sin incidencias' }}
-          </td>
+          <td><span class="badge estado-{{ item.estado | lowercase }}">{{ item.estado }}</span></td>
+          <td class="small text-muted">{{ item.observacion_sistema || 'Jornada regular sin incidencias' }}</td>
         </tr>
-        <tr *ngIf="registrosFiltrados.length === 0">
-          <td colspan="6" class="text-center text-muted py-3">No se encontraron registros para el filtro seleccionado.</td>
+        <tr *ngIf="!cargando && registrosFiltrados.length === 0">
+          <td colspan="7" class="text-center text-muted py-3">No se encontraron registros para el filtro seleccionado.</td>
         </tr>
       </tbody>
     </table>

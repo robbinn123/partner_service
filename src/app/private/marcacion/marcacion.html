@@ -1,106 +1,109 @@
-<div class="row g-4">
-  <div class="col-md-5">
-    <div class="card card-corporativa p-4 bg-white h-100">
+<div *ngIf="cargando" class="text-center py-5" role="status">
+  <div class="spinner-border text-primary" aria-hidden="true"></div>
+  <p class="text-muted small mt-2 mb-0">Cargando tu programación...</p>
+</div>
+
+<div *ngIf="!cargando && sinProgramacion" class="alert alert-warning" role="alert">
+  <i class="bi bi-calendar-x me-2" aria-hidden="true"></i>{{ sinProgramacion }}
+</div>
+
+<div class="row g-4" *ngIf="!cargando && turno">
+  <section class="col-12 col-lg-5" aria-labelledby="titulo-programacion">
+    <div class="card card-corporativa p-3 p-md-4 bg-white h-100">
       <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="fw-bold mb-0">Tu Programación Semanal</h5>
-        <span class="badge bg-primary">{{ usuario.tipo_jornada }}</span>
+        <h1 id="titulo-programacion" class="h5 fw-bold mb-0">Tu Programación Semanal</h1>
+        <span class="badge bg-primary">{{ usuario?.tipo_jornada }}</span>
       </div>
       <p class="text-muted small mb-3">
-        Semana vigente: <strong>{{ prog.fecha_inicio_semana }}</strong> al <strong>{{ prog.fecha_fin_semana }}</strong>
+        Semana vigente: <strong>{{ turno.fecha_inicio_semana }}</strong> al <strong>{{ turno.fecha_fin_semana }}</strong>
       </p>
 
       <ul class="list-group list-group-flush small mb-3">
         <li class="list-group-item d-flex justify-content-between px-0">
           <span class="text-muted">Rango Horario Asignado:</span>
-          <span class="fw-bold">{{ rango.etiqueta }}</span>
+          <span class="fw-bold">{{ turno.etiqueta }}</span>
         </li>
         <li class="list-group-item d-flex justify-content-between px-0">
           <span class="text-muted">Tolerancia de Ingreso:</span>
-          <span class="fw-semibold">{{ rango.tolerancia_minutos }} minutos</span>
+          <span class="fw-semibold">{{ turno.tolerancia_minutos }} minutos</span>
         </li>
         <li class="list-group-item d-flex justify-content-between px-0">
           <span class="text-muted">Límite Máximo Entrada / Salida:</span>
-          <span class="text-danger fw-semibold">+{{ rango.max_minutos_entrada }} min (1 hora)</span>
+          <span class="text-danger fw-semibold">+{{ turno.max_minutos_entrada }} min</span>
         </li>
         <li class="list-group-item d-flex justify-content-between px-0">
           <span class="text-muted">Día de Descanso Rotativo:</span>
-          <span class="badge bg-secondary">{{ diasSemana[prog.dia_descanso] }}</span>
+          <span class="badge bg-secondary">{{ diasSemana[turno.dia_descanso] }}</span>
         </li>
       </ul>
 
       <div class="alert alert-light border small mb-0">
-        <i class="bi bi-info-circle-fill text-primary me-1"></i>
-        <strong>Importante:</strong> Si no marcas entrada o salida hasta 1 hora después de tu hora programada, el sistema registrará <strong>FALTA</strong> automáticamente.
+        <i class="bi bi-info-circle-fill text-primary me-1" aria-hidden="true"></i>
+        <strong>Importante:</strong> si no marcas entrada o salida hasta 1 hora después de tu hora programada, el sistema registrará <strong>FALTA</strong> automáticamente. Si tuviste un inconveniente técnico, registra una <strong>justificación</strong> en Permisos.
       </div>
     </div>
-  </div>
+  </section>
 
-  <div class="col-md-7">
-    <div class="card card-corporativa p-4 bg-white">
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="fw-bold mb-0"><i class="bi bi-fingerprint text-primary me-2"></i>Terminal de Marcación</h5>
+  <section class="col-12 col-lg-7" aria-labelledby="titulo-terminal">
+    <div class="card card-corporativa p-3 p-md-4 bg-white">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h2 id="titulo-terminal" class="h5 fw-bold mb-0"><i class="bi bi-fingerprint text-primary me-2" aria-hidden="true"></i>Terminal de Marcación</h2>
         <span class="badge bg-dark fs-6">{{ fechaHoy }}</span>
       </div>
 
-      <div class="bg-light p-3 rounded border mb-3 d-flex align-items-center justify-content-between">
+      <div *ngIf="modoDemo" class="bg-light p-3 rounded border mb-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
         <div>
-          <label class="fw-semibold small d-block">Reloj de Marcación (Simulador para pruebas):</label>
-          <span class="text-muted small">Cambia la hora para probar Puntual, Tardanza o Bloqueo (+1h).</span>
+          <label class="fw-semibold small d-block" for="hora-simulada">Reloj de marcación (modo demostración)</label>
+          <span class="text-muted small">Cambia la hora para probar Puntual, Tardanza o Falta (+1h). En producción la hora la fija el servidor.</span>
         </div>
-        <input type="time" class="form-control w-auto fw-bold" [(ngModel)]="horaSimulada">
+        <input id="hora-simulada" type="time" class="form-control w-auto fw-bold" [(ngModel)]="horaSimulada">
       </div>
 
-      <div *ngIf="mensajeAlerta" class="alert alert-{{ tipoAlerta }} py-2">
+      <div *ngIf="mensajeAlerta" class="alert alert-{{ tipoAlerta }} py-2" role="status" aria-live="polite">
         {{ mensajeAlerta }}
       </div>
 
-      <div *ngIf="esDiaDescanso" class="alert alert-warning">
-        <i class="bi bi-calendar-x me-2"></i>Hoy es tu día de descanso programado ({{ diasSemana[prog.dia_descanso] }}).
+      <div *ngIf="esDiaDescanso" class="alert alert-warning" role="status">
+        <i class="bi bi-calendar-x me-2" aria-hidden="true"></i>Hoy es tu día de descanso programado ({{ diasSemana[turno.dia_descanso] }}).
       </div>
 
       <div class="row g-3 my-2">
-        <div class="col-sm-6">
+        <div class="col-12 col-sm-6">
           <button class="btn btn-success w-100 py-3 fw-bold"
-                  [disabled]="esDiaDescanso || !!asistenciaHoy"
+                  [disabled]="procesando || esDiaDescanso || !!asistenciaHoy"
                   (click)="marcarIngreso()">
-            <i class="bi bi-box-arrow-in-right fs-4 d-block mb-1"></i>
+            <i class="bi bi-box-arrow-in-right fs-4 d-block mb-1" aria-hidden="true"></i>
             Marcar Entrada
           </button>
         </div>
-        <div class="col-sm-6">
+        <div class="col-12 col-sm-6">
           <button class="btn btn-danger w-100 py-3 fw-bold"
-                  [disabled]="esDiaDescanso || !asistenciaHoy || !asistenciaHoy.hora_ingreso || !!asistenciaHoy.hora_salida || asistenciaHoy.estado === 'FALTA'"
+                  [disabled]="procesando || esDiaDescanso || !puedeMarcarSalida"
                   (click)="marcarSalida()">
-            <i class="bi bi-box-arrow-right fs-4 d-block mb-1"></i>
+            <i class="bi bi-box-arrow-right fs-4 d-block mb-1" aria-hidden="true"></i>
             Marcar Salida
           </button>
         </div>
       </div>
 
       <hr>
-      <h6 class="fw-bold">Estado de tu jornada de hoy:</h6>
+      <h3 class="h6 fw-bold">Estado de tu jornada de hoy:</h3>
       <div *ngIf="asistenciaHoy; else sinMarcacion" class="p-3 rounded bg-light border">
-        <div class="d-flex justify-content-between align-items-center">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
           <div>
             <span class="me-3"><strong>Entrada:</strong> {{ asistenciaHoy.hora_ingreso || 'No registrada' }}</span>
             <span><strong>Salida:</strong> {{ asistenciaHoy.hora_salida || 'Pendiente' }}</span>
           </div>
-          <span class="badge"
-                [ngClass]="{
-                  'bg-success': asistenciaHoy.estado === 'PUNTUAL',
-                  'bg-warning text-dark': asistenciaHoy.estado === 'TARDANZA',
-                  'bg-danger': asistenciaHoy.estado === 'FALTA'
-                }">
-            {{ asistenciaHoy.estado }}
-          </span>
+          <span class="badge estado-{{ asistenciaHoy.estado | lowercase }}">{{ asistenciaHoy.estado }}</span>
         </div>
+        <div *ngIf="asistenciaHoy.minutos_tardanza > 0" class="small mt-2">Minutos de tardanza: <strong>{{ asistenciaHoy.minutos_tardanza }}</strong></div>
         <div *ngIf="asistenciaHoy.observacion_sistema" class="text-danger small mt-2">
-          <i class="bi bi-exclamation-octagon me-1"></i>{{ asistenciaHoy.observacion_sistema }}
+          <i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>{{ asistenciaHoy.observacion_sistema }}
         </div>
       </div>
       <ng-template #sinMarcacion>
         <p class="text-muted small mb-0">Aún no has registrado marcación en la fecha {{ fechaHoy }}.</p>
       </ng-template>
     </div>
-  </div>
+  </section>
 </div>

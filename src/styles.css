@@ -90,3 +90,40 @@ a:hover {
 .navbar-partner {
   background: linear-gradient(90deg, var(--ps-teal-dark) 0%, var(--ps-teal) 100%);
 }
+/* ===== Estados de asistencia y permisos (color + texto, no solo color: WCAG 1.4.1) ===== */
+.estado-puntual     { background-color: #198754; color: #fff; }
+.estado-tardanza    { background-color: #F68B2A; color: #1f1f1f; }
+.estado-falta       { background-color: #b02a37; color: #fff; }
+.estado-justificado { background-color: #0b6e8a; color: #fff; }
+.estado-descanso    { background-color: #6c757d; color: #fff; }
+.permiso-pendiente  { background-color: #6c757d; color: #fff; }
+.permiso-aprobado   { background-color: #198754; color: #fff; }
+.permiso-rechazado  { background-color: #b02a37; color: #fff; }
+
+/* ===== Accesibilidad (WCAG 2.1 AA) ===== */
+.enlace-saltar {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 2000;
+  background: #fff;
+  color: var(--ps-teal-dark);
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+}
+.enlace-saltar:focus { left: 0.5rem; top: 0.5rem; }
+
+:focus-visible {
+  outline: 3px solid var(--ps-orange);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* ===== Ajustes responsive ===== */
+@media (max-width: 576px) {
+  .table { font-size: 0.8rem; }
+  .card-corporativa { border-radius: 8px; }
+}

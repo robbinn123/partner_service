@@ -1,92 +1,32 @@
-import { Injectable } from '@angular/core';
-import { Permiso } from '../models/permiso';
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { API_URL } from '../config/api.config';
+import { EstadoPermiso, NuevaSolicitudPermiso, Permiso } from '../models/permiso';
 
+/** HU-06 / HU-07: λ partner-permisos. */
 @Injectable({ providedIn: 'root' })
 export class PermisoService {
-  private readonly STORAGE_PERMISOS = 'asiscorp_permisos_v2';;
+  private http = inject(HttpClient);
+  private url = `${API_URL}/permisos`;
 
- 
-    private permisosIniciales: Permiso[] = [
-    {
-      permiso_id: 1,
-      usuario_id: 1, // Robin Gutierrez (Equipo Laura)
-      tipo: 'MEDICO',
-      fecha_inicio: '2026-11-18',
-      fecha_fin: '2026-11-18',
-      motivo: 'Descanso médico por faringitis aguda — Clínica Internacional (CMP 65432)',
-      estado: 'PENDIENTE'
-    },
-    {
-      permiso_id: 2,
-      usuario_id: 4, // Carlos Quispe (Equipo Laura)
-      tipo: 'MEDICO',
-      fecha_inicio: '2026-11-19',
-      fecha_fin: '2026-11-20',
-      motivo: 'Extracción dental programada y reposo postoperatorio — EsSalud',
-      estado: 'PENDIENTE'
-    },
-    {
-      permiso_id: 3,
-      usuario_id: 6, // Andrea Torres (Equipo Diana)
-      tipo: 'MEDICO',
-      fecha_inicio: '2026-11-17',
-      fecha_fin: '2026-11-17',
-      motivo: 'Control oftalmológico y dilatación pupilar — Instituto Nacional de Oftalmología',
-      estado: 'PENDIENTE'
-    },
-    {
-      permiso_id: 4,
-      usuario_id: 1, // Robin Gutierrez (Historial aprobado)
-      tipo: 'MEDICO',
-      fecha_inicio: '2026-11-05',
-      fecha_fin: '2026-11-05',
-      motivo: 'Atención de emergencia por lumbalgia — Certificado médico adjunto',
-      estado: 'APROBADO',
-      observacion_rrhh: 'Certificado médico validado por Operaciones.',
-      evaluado_por: 2
-    },
-    {
-      permiso_id: 5,
-      usuario_id: 2, // Laura Mendoza (Supervisor, visible para Ricardo)
-      tipo: 'JUSTIFICACION',
-      fecha_inicio: '2026-11-11',
-      fecha_fin: '2026-11-11',
-      motivo: 'Corte de fluido eléctrico en sede central impidió registrar salida a tiempo',
-      estado: 'PENDIENTE'
-    }
-  ];
-
-  constructor() {
-    if (typeof window !== 'undefined' && !localStorage.getItem(this.STORAGE_PERMISOS)) {
-      localStorage.setItem(this.STORAGE_PERMISOS, JSON.stringify(this.permisosIniciales));
-    }
+  registrar(solicitud: NuevaSolicitudPermiso): Observable<{ mensaje: string; permiso: Permiso }> {
+    return this.http.post<{ mensaje: string; permiso: Permiso }>(`${this.url}/solicitudes`, solicitud);
   }
 
-  getPermisos(): Permiso[] {
-    if (typeof window === 'undefined') return this.permisosIniciales;
-    return JSON.parse(localStorage.getItem(this.STORAGE_PERMISOS) || '[]');
+  misSolicitudes(): Observable<Permiso[]> {
+    return this.http.get<Permiso[]>(`${this.url}/mis-solicitudes`);
   }
 
-  crearPermiso(nuevo: Permiso): void {
-    const lista = this.getPermisos();
-    nuevo.permiso_id = lista.length + 1;
-    nuevo.estado = 'PENDIENTE';
-    lista.unshift(nuevo);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(this.STORAGE_PERMISOS, JSON.stringify(lista));
-    }
+  bandeja(estado?: EstadoPermiso): Observable<Permiso[]> {
+    const params = estado ? new HttpParams().set('estado', estado) : undefined;
+    return this.http.get<Permiso[]>(`${this.url}/bandeja`, { params });
   }
 
-  evaluarPermiso(permisoId: number, estado: 'APROBADO' | 'RECHAZADO', observacion: string, evaluadorId: number): void {
-    const lista = this.getPermisos();
-    const item = lista.find(p => p.permiso_id === permisoId);
-    if (item) {
-      item.estado = estado;
-      item.observacion_rrhh = observacion;
-      item.evaluado_por = evaluadorId;
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(this.STORAGE_PERMISOS, JSON.stringify(lista));
-      }
-    }
+  evaluar(permisoId: number, estado: 'APROBADO' | 'RECHAZADO', observacion: string): Observable<{ mensaje: string; permiso: Permiso }> {
+    return this.http.put<{ mensaje: string; permiso: Permiso }>(`${this.url}/${permisoId}/evaluacion`, {
+      estado,
+      observacion: observacion || null
+    });
   }
 }

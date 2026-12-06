@@ -1,13 +1,18 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth';
 import { AsistenciaService } from '../../core/services/asistencia';
 import { Usuario } from '../../core/models/usuario';
-import { RangoHorario } from '../../core/models/rango-horario';
-import { ProgramacionSemanal } from '../../core/models/programacion-semanal';
+import { TurnoVigente } from '../../core/models/programacion-semanal';
 import { Asistencia } from '../../core/models/asistencia';
+import { DIAS_SEMANA, hoyLima } from '../../core/utils/fechas';
+import { mensajeDeError } from '../../core/utils/errores';
+import { refrescarVista } from '../../core/utils/vista';
 
+type TipoAlerta = 'success' | 'warning' | 'danger' | 'info';
+
+/** HU-03: consulta del turno vigente y marcación de ingreso / salida. */
 @Component({
   selector: 'app-marcacion',
   standalone: true,
@@ -15,116 +20,99 @@ import { Asistencia } from '../../core/models/asistencia';
   templateUrl: './marcacion.html'
 })
 export class Marcacion implements OnInit {
+  private cdr = inject(ChangeDetectorRef);
   private authService = inject(AuthService);
   private asistenciaService = inject(AsistenciaService);
 
-  usuario!: Usuario;
-  rango!: RangoHorario;
-  prog!: ProgramacionSemanal;
-  asistenciaHoy?: Asistencia;
+  usuario: Usuario | null = this.authService.getUsuarioActual();
+  turno: TurnoVigente | null = null;
+  asistenciaHoy: Asistencia | null = null;
 
-  fechaHoy = new Date().toISOString().split('T')[0];
+  fechaHoy = hoyLima();
   horaSimulada = '08:32';
+  cargando = true;
+  procesando = false;
+  sinProgramacion = '';
   mensajeAlerta = '';
-  tipoAlerta: 'success' | 'warning' | 'danger' = 'success';
-
-  diasSemana = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  tipoAlerta: TipoAlerta = 'success';
+  diasSemana = DIAS_SEMANA;
 
   ngOnInit(): void {
-    this.usuario = this.authService.getUsuarioActual() || this.authService.getUsuarios()[0];
-    const info = this.asistenciaService.getProgramacionUsuario(this.usuario.usuario_id!);
-    this.prog = info.prog;
-    this.rango = info.rango;
-    this.cargarAsistenciaHoy();
+    this.cargar();
+  }
+
+  cargar(): void {
+    this.cargando = true;
+    this.asistenciaService.turnoVigente().pipe(refrescarVista(this.cdr)).subscribe({
+      next: turno => {
+        this.turno = turno;
+        this.fechaHoy = turno.fecha_consulta || this.fechaHoy;
+        this.horaSimulada = (turno.hora_inicio || '08:30').slice(0, 5);
+        this.cargarAsistenciaHoy();
+      },
+      error: err => {
+        this.cargando = false;
+        this.sinProgramacion = mensajeDeError(err, 'No se pudo obtener tu programación.');
+      }
+    });
   }
 
   cargarAsistenciaHoy(): void {
-    this.asistenciaHoy = this.asistenciaService
-      .getAsistencias()
-      .find(a => a.usuario_id === this.usuario.usuario_id && a.fecha === this.fechaHoy);
+    this.asistenciaService.asistenciaDeHoy().pipe(refrescarVista(this.cdr)).subscribe({
+      next: a => {
+        this.asistenciaHoy = a;
+        this.cargando = false;
+      },
+      error: err => {
+        this.cargando = false;
+        this.mostrarMensaje(mensajeDeError(err), 'danger');
+      }
+    });
   }
 
   get esDiaDescanso(): boolean {
-    const diaActual = new Date().getDay() === 0 ? 7 : new Date().getDay();
-    return this.prog.dia_descanso === diaActual;
+    return !!this.turno?.es_dia_descanso;
   }
 
-  private aMinutos(hora: string): number {
-    const [h, m] = hora.split(':').map(Number);
-    return h * 60 + m;
+  get modoDemo(): boolean {
+    return !!this.turno?.modo_demo;
   }
 
-  get entradaExcedidaMasDeUnaHora(): boolean {
-    return this.aMinutos(this.horaSimulada) > this.aMinutos(this.rango.hora_inicio) + this.rango.max_minutos_entrada;
-  }
-
-  get salidaExcedidaMasDeUnaHora(): boolean {
-    return this.aMinutos(this.horaSimulada) > this.aMinutos(this.rango.hora_fin) + this.rango.max_minutos_salida;
+  get puedeMarcarSalida(): boolean {
+    const a = this.asistenciaHoy;
+    return !!a && !!a.hora_ingreso && !a.hora_salida && a.estado !== 'FALTA' && a.estado !== 'JUSTIFICADO';
   }
 
   marcarIngreso(): void {
-    if (this.esDiaDescanso) {
-      this.mostrarMensaje('Hoy es tu día de descanso programado. Marcación bloqueada.', 'warning');
-      return;
-    }
-    if (this.entradaExcedidaMasDeUnaHora) {
-      const falta: Asistencia = {
-        usuario_id: this.usuario.usuario_id!,
-        programacion_id: this.prog.programacion_id!,
-        fecha: this.fechaHoy,
-        hora_ingreso: null,
-        hora_salida: null,
-        minutos_tardanza: 0,
-        estado: 'FALTA',
-        observacion_sistema: 'Superó el límite máximo de +1 hora para registrar entrada.'
-      };
-      this.asistenciaService.registrarMarcacion(falta);
-      this.cargarAsistenciaHoy();
-      this.mostrarMensaje('Límite de +1 hora superado. Se ha registrado como FALTA automática.', 'danger');
-      return;
-    }
-
-    const diff = this.aMinutos(this.horaSimulada) - this.aMinutos(this.rango.hora_inicio);
-    const esTardanza = diff > this.rango.tolerancia_minutos;
-
-    const nueva: Asistencia = {
-      usuario_id: this.usuario.usuario_id!,
-      programacion_id: this.prog.programacion_id!,
-      fecha: this.fechaHoy,
-      hora_ingreso: `${this.horaSimulada}:00`,
-      hora_salida: null,
-      minutos_tardanza: esTardanza ? diff : 0,
-      estado: esTardanza ? 'TARDANZA' : 'PUNTUAL',
-      observacion_sistema: null
-    };
-
-    this.asistenciaService.registrarMarcacion(nueva);
-    this.cargarAsistenciaHoy();
-    this.mostrarMensaje(
-      esTardanza ? `Ingreso registrado con TARDANZA (${diff} min).` : 'Ingreso PUNTUAL registrado correctamente.',
-      esTardanza ? 'warning' : 'success'
-    );
+    this.procesando = true;
+    this.asistenciaService.marcarIngreso(this.modoDemo ? this.horaSimulada : undefined).pipe(refrescarVista(this.cdr)).subscribe({
+      next: a => this.alMarcar(a),
+      error: err => this.alFallar(err)
+    });
   }
 
   marcarSalida(): void {
-    if (!this.asistenciaHoy || !this.asistenciaHoy.hora_ingreso) return;
-
-    if (this.salidaExcedidaMasDeUnaHora) {
-      this.asistenciaHoy.estado = 'FALTA';
-      this.asistenciaHoy.observacion_sistema = 'No marcó salida dentro del límite permitido (1 hora)';
-      this.asistenciaService.registrarMarcacion(this.asistenciaHoy);
-      this.cargarAsistenciaHoy();
-      this.mostrarMensaje('Excediste +1 hora después de tu horario de salida. Se considera FALTA.', 'danger');
-      return;
-    }
-
-    this.asistenciaHoy.hora_salida = `${this.horaSimulada}:00`;
-    this.asistenciaService.registrarMarcacion(this.asistenciaHoy);
-    this.cargarAsistenciaHoy();
-    this.mostrarMensaje('Hora de salida registrada correctamente. ¡Buen descanso!', 'success');
+    this.procesando = true;
+    this.asistenciaService.marcarSalida(this.modoDemo ? this.horaSimulada : undefined).pipe(refrescarVista(this.cdr)).subscribe({
+      next: a => this.alMarcar(a),
+      error: err => this.alFallar(err)
+    });
   }
 
-  private mostrarMensaje(texto: string, tipo: 'success' | 'warning' | 'danger'): void {
+  private alMarcar(a: Asistencia): void {
+    this.procesando = false;
+    this.asistenciaHoy = a;
+    const tipo: TipoAlerta = a.estado === 'FALTA' ? 'danger' : a.estado === 'TARDANZA' ? 'warning' : 'success';
+    this.mostrarMensaje(a.mensaje || 'Marcación registrada.', tipo);
+  }
+
+  private alFallar(err: unknown): void {
+    this.procesando = false;
+    this.mostrarMensaje(mensajeDeError(err), 'danger');
+    this.cargarAsistenciaHoy();
+  }
+
+  private mostrarMensaje(texto: string, tipo: TipoAlerta): void {
     this.mensajeAlerta = texto;
     this.tipoAlerta = tipo;
   }
