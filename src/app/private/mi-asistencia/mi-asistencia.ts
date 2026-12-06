@@ -1,10 +1,13 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AuthService } from '../../core/services/auth';
 import { AsistenciaService } from '../../core/services/asistencia';
 import { Asistencia } from '../../core/models/asistencia';
+import { aHorasMinutos } from '../../core/utils/fechas';
+import { mensajeDeError } from '../../core/utils/errores';
+import { refrescarVista } from '../../core/utils/vista';
 
+/** HU-04: historial personal cronológico con indicadores propios. */
 @Component({
   selector: 'app-mi-asistencia',
   standalone: true,
@@ -12,17 +15,33 @@ import { Asistencia } from '../../core/models/asistencia';
   templateUrl: './mi-asistencia.html'
 })
 export class MiAsistencia implements OnInit {
-  private authService = inject(AuthService);
+  private cdr = inject(ChangeDetectorRef);
   private asistenciaService = inject(AsistenciaService);
 
   misRegistros: Asistencia[] = [];
   filtroEstado = 'TODOS';
+  desde = '';
+  hasta = '';
+  cargando = false;
+  error = '';
 
   ngOnInit(): void {
-    const user = this.authService.getUsuarioActual() || this.authService.getUsuarios()[0];
-    this.misRegistros = this.asistenciaService
-      .getAsistencias()
-      .filter(a => a.usuario_id === user.usuario_id);
+    this.cargar();
+  }
+
+  cargar(): void {
+    this.cargando = true;
+    this.error = '';
+    this.asistenciaService.historial(this.desde || undefined, this.hasta || undefined).pipe(refrescarVista(this.cdr)).subscribe({
+      next: r => {
+        this.misRegistros = r;
+        this.cargando = false;
+      },
+      error: err => {
+        this.cargando = false;
+        this.error = mensajeDeError(err, 'No se pudo cargar tu historial.');
+      }
+    });
   }
 
   get registrosFiltrados(): Asistencia[] {
@@ -30,19 +49,15 @@ export class MiAsistencia implements OnInit {
     return this.misRegistros.filter(r => r.estado === this.filtroEstado);
   }
 
-  get totalPuntuales(): number {
-    return this.misRegistros.filter(r => r.estado === 'PUNTUAL').length;
-  }
-
-  get totalTardanzas(): number {
-    return this.misRegistros.filter(r => r.estado === 'TARDANZA').length;
-  }
-
-  get totalFaltas(): number {
-    return this.misRegistros.filter(r => r.estado === 'FALTA').length;
+  contar(estado: string): number {
+    return this.misRegistros.filter(r => r.estado === estado).length;
   }
 
   get minutosTardanzaAcumulados(): number {
-    return this.misRegistros.reduce((acc, r) => acc + (r.minutos_tardanza || 0), 0);
+    return this.misRegistros.filter(r => r.estado === 'TARDANZA').reduce((acc, r) => acc + (r.minutos_tardanza || 0), 0);
+  }
+
+  get deudaHoraria(): string {
+    return aHorasMinutos(this.minutosTardanzaAcumulados);
   }
 }

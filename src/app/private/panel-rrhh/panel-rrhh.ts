@@ -1,13 +1,34 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { forkJoin } from 'rxjs';
 import { AuthService } from '../../core/services/auth';
-import { AsistenciaService } from '../../core/services/asistencia';
+import { ProgramacionService } from '../../core/services/programacion';
 import { PermisoService } from '../../core/services/permiso';
-import { Usuario } from '../../core/models/usuario';
-import { Asistencia } from '../../core/models/asistencia';
+import { ReporteService } from '../../core/services/reporte';
+import { Area, Usuario } from '../../core/models/usuario';
+import { RangoHorario } from '../../core/models/rango-horario';
+import { FilaReporteAsistencia, ReporteIndicadores } from '../../core/models/asistencia';
 import { Permiso } from '../../core/models/permiso';
+import { ProgramacionEquipo, ResultadoCargaMasiva } from '../../core/models/programacion-semanal';
+import { DIAS_SEMANA, esLunes, hoyLima, proximoLunes } from '../../core/utils/fechas';
+import { celdaCsv, descargarTexto } from '../../core/utils/archivos';
+import { mensajeDeError } from '../../core/utils/errores';
+import { refrescarVista } from '../../core/utils/vista';
 
+type Pestana = 'REPORTE' | 'PROGRAMACION' | 'PERMISOS' | 'INDICADORES';
+type TipoMensaje = 'info' | 'success' | 'warning' | 'danger';
+
+const INDICADORES_VACIOS: ReporteIndicadores = {
+  kpis: { colaboradores: 0, registros: 0, puntuales: 0, tardanzas: 0, faltas: 0, justificados: 0, minutos_tardanza: 0,
+          permisos_aprobados: 0, porcentaje_puntualidad: 0, efectividad: 0, tiempo_deuda: '00:00' },
+  detalle: []
+};
+
+/**
+ * Panel de Operaciones (Supervisor / Coordinador).
+ * HU-05 auditoría al abrir · HU-07 permisos · HU-08/09 programación · HU-10 reporte · HU-11 indicadores
+ */
 @Component({
   selector: 'app-panel-rrhh',
   standalone: true,
@@ -15,313 +36,298 @@ import { Permiso } from '../../core/models/permiso';
   templateUrl: './panel-rrhh.html'
 })
 export class PanelRrhh implements OnInit {
+  private cdr = inject(ChangeDetectorRef);
   private authService = inject(AuthService);
-  asistenciaService = inject(AsistenciaService);
+  private programacionService = inject(ProgramacionService);
   private permisoService = inject(PermisoService);
+  private reporteService = inject(ReporteService);
 
-  pestanaActiva: 'REPORTE' | 'PROGRAMACION' | 'PERMISOS' | 'INDICADORES' = 'REPORTE';
+  pestanaActiva: Pestana = 'REPORTE';
+  usuarioSesion: Usuario | null = this.authService.getUsuarioActual();
+  diasSemana = DIAS_SEMANA;
 
-  usuarioSesion: Usuario | null = null;
-  usuarios: Usuario[] = [];
-  asistencias: Asistencia[] = [];
-  permisos: Permiso[] = [];
+  mensaje = '';
+  tipoMensaje: TipoMensaje = 'info';
 
-  filtroArea = 'TODAS';
+  // Catálogos
+  colaboradores: Usuario[] = [];
+  areas: Area[] = [];
+  rangos: RangoHorario[] = [];
+
+  // HU-10 Reporte consolidado
+  reporte: FilaReporteAsistencia[] = [];
+  filtroArea: number | 'TODAS' = 'TODAS';
   filtroJornada = 'TODAS';
-  mensajeRRHH = '';
+  filtroEstado = 'TODOS';
+  filtroDesde = '';
+  filtroHasta = '';
+  cargandoReporte = false;
 
-  // Segmentadores de la pestaña 4 (Control e Indicadores)
-  filtroIndSupervisorId = 'TODOS';
-  filtroIndAsesorId = 'TODOS';
-
-  progUsuarioId = 1;
+  // HU-08 / HU-09 Programación
+  progUsuarioId: number | null = null;
   progRangoId = 1;
-  progInicioSemana = '2026-11-23';
-  progFinSemana = '2026-11-29';
+  progInicioSemana = proximoLunes();
   progDiaDescanso = 7;
+  programacionEquipo: ProgramacionEquipo[] = [];
+  resultadoCarga: ResultadoCargaMasiva | null = null;
+  guardando = false;
 
-  observaciones: { [permisoId: number]: string } = {};
+  // HU-07 Permisos
+  permisos: Permiso[] = [];
+  filtroPermisos: 'PENDIENTE' | 'TODOS' = 'PENDIENTE';
+  observaciones: Record<number, string> = {};
+  evaluando: number | null = null;
+
+  // HU-11 Indicadores
+  filtroIndSupervisorId: number | 'TODOS' = 'TODOS';
+  filtroIndAsesorId: number | 'TODOS' = 'TODOS';
+  indicadoresSupervisores: ReporteIndicadores = INDICADORES_VACIOS;
+  indicadoresAsesores: ReporteIndicadores = INDICADORES_VACIOS;
+  cargandoIndicadores = false;
+
+  get esCoordinador(): boolean {
+    return this.usuarioSesion?.rol === 'COORDINADOR_OPERACIONES';
+  }
 
   ngOnInit(): void {
-    this.usuarioSesion = this.authService.getUsuarioActual();
-    const fechaHoy = new Date().toISOString().split('T')[0];
-    this.asistenciaService.auditarCierreDelDia(fechaHoy);
-    this.refrescarDatos();
-
-    if (this.usuarioSesion?.rol === 'SUPERVISOR' && this.usuarioSesion.usuario_id) {
-      this.filtroIndSupervisorId = String(this.usuarioSesion.usuario_id);
-    }
-
-    if (this.usuariosGestionables.length > 0 && this.usuariosGestionables[0].usuario_id) {
-      this.progUsuarioId = this.usuariosGestionables[0].usuario_id;
-    }
-  }
-
-  refrescarDatos(): void {
-    this.usuarios = this.authService.getUsuarios();
-    this.asistencias = this.asistenciaService.getAsistencias();
-    this.permisos = this.permisoService.getPermisos();
-  }
-
-  obtenerUsuario(id: number): Usuario | undefined {
-    return this.usuarios.find(u => u.usuario_id === id);
-  }
-
-  get usuariosGestionables(): Usuario[] {
-    if (!this.usuarioSesion) return [];
-    if (this.usuarioSesion.rol === 'SUPERVISOR') {
-      return this.usuarios.filter(
-        u => u.rol === 'ASESOR' && u.supervisor_id === this.usuarioSesion!.usuario_id
-      );
-    }
-    return this.usuarios.filter(u => u.rol !== 'COORDINADOR_OPERACIONES');
-  }
-
-  get asistenciasFiltradas(): Asistencia[] {
-    const idsPermitidos = new Set(this.usuariosGestionables.map(u => u.usuario_id));
-    return this.asistencias.filter(a => {
-      if (!idsPermitidos.has(a.usuario_id)) return false;
-      const u = this.obtenerUsuario(a.usuario_id);
-      if (!u) return false;
-      const coincideArea = this.filtroArea === 'TODAS' || u.area === this.filtroArea;
-      const coincideJornada = this.filtroJornada === 'TODAS' || u.tipo_jornada === this.filtroJornada;
-      return coincideArea && coincideJornada;
-    });
-  }
-
-  get permisosFiltrados(): Permiso[] {
-    const idsPermitidos = new Set(this.usuariosGestionables.map(u => u.usuario_id));
-    return this.permisos.filter(p => idsPermitidos.has(p.usuario_id));
-  }
-
-  // --- Lógica de Segmentadores e Indicadores ---
-
-  get listaSupervisoresDisponibles(): Usuario[] {
-    if (this.usuarioSesion?.rol === 'SUPERVISOR') {
-      return this.usuarios.filter(u => u.usuario_id === this.usuarioSesion!.usuario_id);
-    }
-    return this.usuarios.filter(u => u.rol === 'SUPERVISOR');
-  }
-
-  get listaAsesoresDisponibles(): Usuario[] {
-    let asesores = this.usuarios.filter(u => u.rol === 'ASESOR');
-    if (this.usuarioSesion?.rol === 'SUPERVISOR') {
-      asesores = asesores.filter(u => u.supervisor_id === this.usuarioSesion!.usuario_id);
-    } else if (this.filtroIndSupervisorId !== 'TODOS') {
-      asesores = asesores.filter(u => u.supervisor_id === Number(this.filtroIndSupervisorId));
-    }
-    return asesores;
-  }
-
-  onCambioSupervisorIndicador(): void {
-    this.filtroIndAsesorId = 'TODOS';
-  }
-
-  private calcularMetricasUsuarios(listaUsuarios: Usuario[]) {
-    const ids = new Set(listaUsuarios.map(u => u.usuario_id));
-    const regs = this.asistencias.filter(a => ids.has(a.usuario_id));
-    const perms = this.permisos.filter(p => ids.has(p.usuario_id) && p.estado === 'APROBADO');
-
-    const total = regs.length;
-    const puntuales = regs.filter(a => a.estado === 'PUNTUAL').length;
-    const tardanzas = regs.filter(a => a.estado === 'TARDANZA').length;
-    const faltas = regs.filter(a => a.estado === 'FALTA').length;
-    const minutosTardanza = regs.reduce((acc, a) => acc + (a.minutos_tardanza || 0), 0);
-    const porcentajePuntualidad = total > 0 ? Math.round((puntuales / total) * 100) : 0;
-
-    const detalle = listaUsuarios.map(u => {
-      const rUser = regs.filter(a => a.usuario_id === u.usuario_id);
-      const pUser = perms.filter(p => p.usuario_id === u.usuario_id).length;
-      const punt = rUser.filter(a => a.estado === 'PUNTUAL').length;
-      const tard = rUser.filter(a => a.estado === 'TARDANZA').length;
-      const falt = rUser.filter(a => a.estado === 'FALTA').length;
-      const mins = rUser.reduce((acc, a) => acc + (a.minutos_tardanza || 0), 0);
-      const tot = rUser.length;
-      const efectividad = tot > 0 ? Math.round(((punt + tard) / tot) * 100) : 100;
-
-      const hrs = Math.floor(mins / 60).toString().padStart(2, '0');
-      const minRest = (mins % 60).toString().padStart(2, '0');
-
-      return {
-        usuario: u,
-        puntuales: punt,
-        tardanzas: tard,
-        faltas: falt,
-        minutosTardanza: mins,
-        tiempoDeuda: `${hrs}:${minRest}`,
-        permisosAprobados: pUser,
-        efectividad
-      };
-    });
-
-    return {
-      kpis: {
-        total,
-        puntuales,
-        tardanzas,
-        faltas,
-        minutosTardanza,
-        permisosAprobados: perms.length,
-        porcentajePuntualidad
+    // HU-05: auditoría silenciosa del día al abrir el panel
+    this.reporteService.auditarCierre().pipe(refrescarVista(this.cdr)).subscribe({
+      next: r => {
+        const total = (r?.faltas_sin_salida || 0) + (r?.registros_sin_ingreso || 0);
+        if (total > 0) this.mostrar(`Auditoría del ${r.fecha_auditada}: se registraron ${total} faltas automáticas.`, 'warning');
+        this.cargarReporte();
       },
-      detalle
-    };
-  }
-
-  get indicadoresSupervisores() {
-    let sups = this.listaSupervisoresDisponibles;
-    if (this.filtroIndSupervisorId !== 'TODOS') {
-      sups = sups.filter(u => u.usuario_id === Number(this.filtroIndSupervisorId));
-    }
-    return this.calcularMetricasUsuarios(sups);
-  }
-
-  get indicadoresAsesores() {
-    let asesores = this.listaAsesoresDisponibles;
-    if (this.filtroIndAsesorId !== 'TODOS') {
-      asesores = asesores.filter(u => u.usuario_id === Number(this.filtroIndAsesorId));
-    }
-    return this.calcularMetricasUsuarios(asesores);
-  }
-descargarIndicadoresCSV(): void {
-    const encabezados = 'Rol;DNI;Colaborador;Area;Modalidad;Supervisor;Puntuales;Tardanzas;Minutos_Tardanza;Faltas;Permisos_Aprobados;Porcentaje_Asistencia\n';
-
-    const filasSup = this.usuarioSesion?.rol === 'COORDINADOR_OPERACIONES'
-      ? this.indicadoresSupervisores.detalle.map(item => {
-          const u = item.usuario;
-          return `${u.rol};${u.dni};${u.nombres} ${u.apellidos};${u.area};${u.tipo_jornada};N/A;${item.puntuales};${item.tardanzas};${item.minutosTardanza};${item.faltas};${item.permisosAprobados};${item.efectividad}%`;
-        })
-      : [];
-
-    const filasAse = this.indicadoresAsesores.detalle.map(item => {
-      const u = item.usuario;
-      const sup = u.supervisor_id ? this.obtenerUsuario(u.supervisor_id) : undefined;
-      const nombreSup = sup ? `${sup.nombres} ${sup.apellidos}` : 'Sin asignar';
-      return `${u.rol};${u.dni};${u.nombres} ${u.apellidos};${u.area};${u.tipo_jornada};${nombreSup};${item.puntuales};${item.tardanzas};${item.minutosTardanza};${item.faltas};${item.permisosAprobados};${item.efectividad}%`;
+      error: () => this.cargarReporte()
     });
 
-    const contenido = '\uFEFF' + encabezados + [...filasSup, ...filasAse].join('\n');
-    const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    const fechaHoy = new Date().toISOString().split('T')[0];
-    link.download = `indicadores_asistencia_${fechaHoy}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    forkJoin({
+      colaboradores: this.programacionService.colaboradores(),
+      areas: this.authService.areas(),
+      rangos: this.programacionService.rangos()
+    }).pipe(refrescarVista(this.cdr)).subscribe({
+      next: ({ colaboradores, areas, rangos }) => {
+        this.colaboradores = colaboradores;
+        this.areas = areas;
+        this.rangos = rangos;
+        this.progUsuarioId = colaboradores[0]?.usuario_id ?? null;
+      },
+      error: err => this.mostrar(mensajeDeError(err, 'No se pudieron cargar los catálogos.'), 'danger')
+    });
+
+    this.cargarPermisos();
+    this.cargarIndicadores();
+    this.cargarProgramacionEquipo();
   }
-  // --- Programación Semanal y Permisos ---
+
+  cambiarPestana(p: Pestana): void {
+    this.pestanaActiva = p;
+    this.mensaje = '';
+  }
+
+  // ---------------- HU-10 Reporte consolidado ----------------
+  cargarReporte(): void {
+    this.cargandoReporte = true;
+    this.reporteService.asistencia({
+      area_id: this.filtroArea === 'TODAS' ? null : Number(this.filtroArea),
+      tipo_jornada: this.filtroJornada,
+      estado: this.filtroEstado,
+      desde: this.filtroDesde || null,
+      hasta: this.filtroHasta || null
+    }).pipe(refrescarVista(this.cdr)).subscribe({
+      next: filas => {
+        this.reporte = filas;
+        this.cargandoReporte = false;
+      },
+      error: err => {
+        this.cargandoReporte = false;
+        this.mostrar(mensajeDeError(err), 'danger');
+      }
+    });
+  }
+
+  exportarReporteCSV(): void {
+    const encabezado = 'DNI;Colaborador;Rol;Area;Modalidad;Supervisor;Fecha;Ingreso;Salida;Min_Tardanza;Estado;Observacion';
+    const filas = this.reporte.map(r => [r.dni, r.colaborador, r.rol, r.area, r.tipo_jornada, r.supervisor_nombre,
+      r.fecha, r.hora_ingreso, r.hora_salida, r.minutos_tardanza, r.estado, r.observacion_sistema].map(celdaCsv).join(';'));
+    descargarTexto('﻿' + [encabezado, ...filas].join('\n'), `reporte_asistencia_${hoyLima()}.csv`);
+  }
+
+  // ---------------- HU-08 Programación individual ----------------
+  cargarProgramacionEquipo(): void {
+    if (!esLunes(this.progInicioSemana)) return;
+    this.programacionService.equipo(this.progInicioSemana).pipe(refrescarVista(this.cdr)).subscribe({
+      next: e => (this.programacionEquipo = e),
+      error: () => (this.programacionEquipo = [])
+    });
+  }
 
   guardarProgramacion(): void {
-    const inicio = new Date(this.progInicioSemana + 'T00:00:00');
-    const fin = new Date(inicio);
-    fin.setDate(inicio.getDate() + 6);
-    this.progFinSemana = fin.toISOString().split('T')[0];
-
-    this.asistenciaService.asignarProgramacion({
+    if (!this.progUsuarioId) {
+      this.mostrar('Seleccione un colaborador.', 'warning');
+      return;
+    }
+    if (!esLunes(this.progInicioSemana)) {
+      this.mostrar('La semana debe iniciar en lunes.', 'warning');
+      return;
+    }
+    this.guardando = true;
+    this.programacionService.asignar({
       usuario_id: Number(this.progUsuarioId),
       rango_id: Number(this.progRangoId),
       fecha_inicio_semana: this.progInicioSemana,
-      fecha_fin_semana: this.progFinSemana,
       dia_descanso: Number(this.progDiaDescanso)
+    }).pipe(refrescarVista(this.cdr)).subscribe({
+      next: r => {
+        this.guardando = false;
+        this.mostrar(r.mensaje, 'success');
+        this.cargarProgramacionEquipo();
+      },
+      error: err => {
+        this.guardando = false;
+        this.mostrar(mensajeDeError(err), 'danger');
+      }
     });
-    this.mensajeRRHH = 'Programación semanal y día de descanso actualizados correctamente.';
   }
 
-  descargarPlantillaCSV(): void {
-    const encabezados = 'dni,inicio_semana,rango_id,dia_descanso\n';
-    const filas = this.usuariosGestionables
-      .map(u => `${u.dni},${this.progInicioSemana || '2026-11-23'},1,7`)
-      .join('\n');
+  etiquetaRango(id: number | null): string {
+    return this.rangos.find(r => r.rango_id === id)?.etiqueta ?? '-';
+  }
 
-    const contenido = encabezados + filas;
-    const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'plantilla_programacion_semanal.csv';
-    link.click();
-    URL.revokeObjectURL(url);
+  // ---------------- HU-09 Plantilla y carga masiva ----------------
+  descargarPlantillaCSV(): void {
+    if (!esLunes(this.progInicioSemana)) {
+      this.mostrar('Seleccione un lunes como inicio de semana para generar la plantilla.', 'warning');
+      return;
+    }
+    this.programacionService.plantilla(this.progInicioSemana).pipe(refrescarVista(this.cdr)).subscribe({
+      next: r => descargarTexto(r.csv, r.nombre_archivo),
+      error: err => this.mostrar(mensajeDeError(err), 'danger')
+    });
   }
 
   cargarProgramacionMasiva(event: Event): void {
     const input = event.target as HTMLInputElement;
-    if (!input.files || input.files.length === 0) return;
-
-    const archivo = input.files[0];
-    const reader = new FileReader();
-
-    reader.onload = () => {
-      const texto = (reader.result as string || '').trim();
-      const lineas = texto.split(/\r?\n/).filter(l => l.trim() !== '');
-
-      if (lineas.length <= 1) {
-        this.mensajeRRHH = 'El archivo CSV está vacío o solo contiene encabezados.';
-        return;
-      }
-
-      const separador = lineas[0].includes(';') ? ';' : ',';
-      let cargados = 0;
-      const errores: string[] = [];
-
-      for (let i = 1; i < lineas.length; i++) {
-        const cols = lineas[i].split(separador).map(c => c.trim());
-        if (cols.length < 4) {
-          errores.push(`Fila ${i + 1}: columnas incompletas.`);
-          continue;
-        }
-
-        const [dni, inicioSemana, rangoStr, descansoStr] = cols;
-        const usuario = this.usuariosGestionables.find(u => u.dni === dni);
-
-        if (!usuario || !usuario.usuario_id) {
-          errores.push(`Fila ${i + 1}: DNI ${dni} no pertenece a tu equipo o no es programable.`);
-          continue;
-        }
-
-        const rangoId = Number(rangoStr);
-        const diaDescanso = Number(descansoStr);
-        const rangoValido = this.asistenciaService.rangosHorarios.some(r => r.rango_id === rangoId);
-
-        if (!rangoValido || diaDescanso < 1 || diaDescanso > 7 || !inicioSemana) {
-          errores.push(`Fila ${i + 1} (${usuario.nombres}): datos inválidos.`);
-          continue;
-        }
-
-        const inicio = new Date(inicioSemana + 'T00:00:00');
-        const fin = new Date(inicio);
-        fin.setDate(inicio.getDate() + 6);
-        const finSemana = fin.toISOString().split('T')[0];
-
-        this.asistenciaService.asignarProgramacion({
-          usuario_id: usuario.usuario_id,
-          rango_id: rangoId,
-          fecha_inicio_semana: inicioSemana,
-          fecha_fin_semana: finSemana,
-          dia_descanso: diaDescanso
-        });
-        cargados++;
-      }
-
-      this.mensajeRRHH = errores.length > 0
-        ? `Carga masiva completada: ${cargados} turnos asignados. Observaciones: ${errores.join(' | ')}`
-        : `Carga masiva exitosa: se asignaron ${cargados} turnos semanales.`;
-
+    const archivo = input.files?.[0];
+    if (!archivo) return;
+    if (archivo.size > 200 * 1024) {
+      this.mostrar('El archivo supera 200 KB.', 'warning');
       input.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.guardando = true;
+      this.programacionService.cargaMasiva(String(reader.result || '')).pipe(refrescarVista(this.cdr)).subscribe({
+        next: r => {
+          this.guardando = false;
+          this.resultadoCarga = r;
+          this.mostrar(r.mensaje, r.con_error > 0 ? 'warning' : 'success');
+          this.cargarProgramacionEquipo();
+          input.value = '';
+        },
+        error: err => {
+          this.guardando = false;
+          this.resultadoCarga = null;
+          this.mostrar(mensajeDeError(err), 'danger');
+          input.value = '';
+        }
+      });
     };
-
     reader.readAsText(archivo, 'UTF-8');
   }
 
-  decidirPermiso(permisoId: number, decision: 'APROBADO' | 'RECHAZADO'): void {
-    const obs = (this.observaciones[permisoId] || '').trim();
+  // ---------------- HU-07 Evaluación de permisos ----------------
+  cargarPermisos(): void {
+    this.permisoService.bandeja(this.filtroPermisos === 'PENDIENTE' ? 'PENDIENTE' : undefined).pipe(refrescarVista(this.cdr)).subscribe({
+      next: p => (this.permisos = p),
+      error: err => this.mostrar(mensajeDeError(err), 'danger')
+    });
+  }
+
+  get pendientes(): number {
+    return this.permisos.filter(p => p.estado === 'PENDIENTE').length;
+  }
+
+  decidirPermiso(permiso: Permiso, decision: 'APROBADO' | 'RECHAZADO'): void {
+    const obs = (this.observaciones[permiso.permiso_id] || '').trim();
     if (decision === 'RECHAZADO' && !obs) {
-      this.mensajeRRHH = 'Error: Para rechazar un permiso es obligatorio escribir una observación.';
+      this.mostrar('Para rechazar un permiso es obligatorio escribir una observación.', 'warning');
       return;
     }
-    const evaluadorId = this.usuarioSesion?.usuario_id || 2;
-    this.permisoService.evaluarPermiso(permisoId, decision, obs || 'Aprobado por Operaciones.', evaluadorId);
-    this.refrescarDatos();
-    this.mensajeRRHH = `Solicitud #${permisoId} marcada como ${decision}.`;
+    this.evaluando = permiso.permiso_id;
+    this.permisoService.evaluar(permiso.permiso_id, decision, obs).pipe(refrescarVista(this.cdr)).subscribe({
+      next: r => {
+        this.evaluando = null;
+        const justificados = (r.permiso as Permiso & { registros_justificados?: number }).registros_justificados || 0;
+        this.mostrar(justificados > 0 ? `${r.mensaje} Se justificaron ${justificados} registro(s) de asistencia.` : r.mensaje, 'success');
+        this.cargarPermisos();
+        this.cargarReporte();
+        this.cargarIndicadores();
+      },
+      error: err => {
+        this.evaluando = null;
+        this.mostrar(mensajeDeError(err), 'danger');
+      }
+    });
+  }
+
+  // ---------------- HU-11 Indicadores ----------------
+  get listaSupervisores(): Usuario[] {
+    return this.colaboradores.filter(u => u.rol === 'SUPERVISOR');
+  }
+
+  get listaAsesores(): Usuario[] {
+    const asesores = this.colaboradores.filter(u => u.rol === 'ASESOR');
+    return this.filtroIndSupervisorId === 'TODOS'
+      ? asesores
+      : asesores.filter(u => u.supervisor_id === Number(this.filtroIndSupervisorId));
+  }
+
+  onCambioSupervisorIndicador(): void {
+    this.filtroIndAsesorId = 'TODOS';
+    this.cargarIndicadores();
+  }
+
+  cargarIndicadores(): void {
+    this.cargandoIndicadores = true;
+    const supervisorId = this.filtroIndSupervisorId === 'TODOS' ? null : Number(this.filtroIndSupervisorId);
+    this.reporteService.indicadores({
+      rol_objetivo: 'ASESOR',
+      supervisor_id: supervisorId,
+      usuario_id: this.filtroIndAsesorId === 'TODOS' ? null : Number(this.filtroIndAsesorId)
+    }).pipe(refrescarVista(this.cdr)).subscribe({
+      next: r => {
+        this.indicadoresAsesores = r;
+        this.cargandoIndicadores = false;
+      },
+      error: err => {
+        this.cargandoIndicadores = false;
+        this.mostrar(mensajeDeError(err), 'danger');
+      }
+    });
+    if (this.esCoordinador) {
+      this.reporteService.indicadores({ rol_objetivo: 'SUPERVISOR', usuario_id: supervisorId }).pipe(refrescarVista(this.cdr)).subscribe({
+        next: r => (this.indicadoresSupervisores = r),
+        error: () => (this.indicadoresSupervisores = INDICADORES_VACIOS)
+      });
+    }
+  }
+
+  claseEfectividad(valor: number): string {
+    return valor >= 90 ? 'bg-success' : valor >= 75 ? 'bg-warning text-dark' : 'bg-danger';
+  }
+
+  descargarIndicadoresCSV(): void {
+    const encabezado = 'Rol;DNI;Colaborador;Area;Modalidad;Supervisor;Puntuales;Tardanzas;Minutos_Tardanza;Deuda_hh_mm;Faltas;Justificados;Permisos_Aprobados;Porcentaje_Asistencia';
+    const filas = [...(this.esCoordinador ? this.indicadoresSupervisores.detalle : []), ...this.indicadoresAsesores.detalle]
+      .map(i => [i.rol, i.dni, `${i.nombres} ${i.apellidos}`, i.area, i.tipo_jornada, i.supervisor_nombre || 'N/A',
+        i.puntuales, i.tardanzas, i.minutos_tardanza, i.tiempo_deuda, i.faltas, i.justificados, i.permisos_aprobados,
+        `${i.efectividad}%`].map(celdaCsv).join(';'));
+    descargarTexto('﻿' + [encabezado, ...filas].join('\n'), `indicadores_asistencia_${hoyLima()}.csv`);
+  }
+
+  private mostrar(texto: string, tipo: TipoMensaje): void {
+    this.mensaje = texto;
+    this.tipoMensaje = tipo;
   }
 }

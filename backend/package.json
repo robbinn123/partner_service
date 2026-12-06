@@ -1,0 +1,14 @@
+{
+  "name": "partner-service-api",
+  "version": "1.0.0",
+  "description": "Backend serverless de PartnerService: AWS Lambda (Node.js) + API Gateway REST + Amazon RDS SQL Server",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test tests/pruebas.test.js"
+  },
+  "dependencies": {
+    "mssql": "^11.0.1"
+  }
+}

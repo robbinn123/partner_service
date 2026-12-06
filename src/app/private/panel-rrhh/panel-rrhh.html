@@ -1,409 +1,365 @@
-<div class="card card-corporativa p-4 bg-white">
+<div class="card card-corporativa p-3 p-md-4 bg-white">
   <div class="mb-3">
-    <h4 class="fw-bold mb-0"><i class="bi bi-person-workspace text-primary me-2"></i>Panel de Gestión de Operaciones</h4>
+    <h1 class="h4 fw-bold mb-0"><i class="bi bi-person-workspace text-primary me-2" aria-hidden="true"></i>Panel de Gestión de Operaciones</h1>
     <p class="text-muted small mb-0">
-      {{ usuarioSesion?.rol === 'SUPERVISOR'
-         ? 'Vista de Supervisión: Asesores asignados a tu equipo.'
-         : 'Vista Global de Coordinación: Todos los supervisores y asesores.' }}
+      {{ esCoordinador
+         ? 'Vista global de coordinación: todos los supervisores y asesores.'
+         : 'Vista de supervisión: asesores asignados a tu equipo.' }}
     </p>
   </div>
 
-  <div *ngIf="mensajeRRHH" class="alert alert-info py-2 small">{{ mensajeRRHH }}</div>
+  <div *ngIf="mensaje" class="alert alert-{{ tipoMensaje }} py-2 small d-flex justify-content-between align-items-start" role="status" aria-live="polite">
+    <span>{{ mensaje }}</span>
+    <button type="button" class="btn-close btn-sm ms-2" aria-label="Cerrar mensaje" (click)="mensaje = ''"></button>
+  </div>
 
-  <ul class="nav nav-tabs mb-4">
-    <li class="nav-item">
-      <button class="nav-link fw-semibold" [class.active]="pestanaActiva === 'REPORTE'" (click)="pestanaActiva = 'REPORTE'">
+  <ul class="nav nav-tabs flex-nowrap overflow-auto mb-4" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button type="button" role="tab" class="nav-link fw-semibold text-nowrap" [class.active]="pestanaActiva === 'REPORTE'"
+              [attr.aria-selected]="pestanaActiva === 'REPORTE'" (click)="cambiarPestana('REPORTE')">
         1. Reporte Consolidado
       </button>
     </li>
-    <li class="nav-item">
-      <button class="nav-link fw-semibold" [class.active]="pestanaActiva === 'PROGRAMACION'" (click)="pestanaActiva = 'PROGRAMACION'">
-        2. Programación Semanal Rotativa
+    <li class="nav-item" role="presentation">
+      <button type="button" role="tab" class="nav-link fw-semibold text-nowrap" [class.active]="pestanaActiva === 'PROGRAMACION'"
+              [attr.aria-selected]="pestanaActiva === 'PROGRAMACION'" (click)="cambiarPestana('PROGRAMACION')">
+        2. Programación Semanal
       </button>
     </li>
-    <li class="nav-item">
-      <button class="nav-link fw-semibold" [class.active]="pestanaActiva === 'PERMISOS'" (click)="pestanaActiva = 'PERMISOS'">
+    <li class="nav-item" role="presentation">
+      <button type="button" role="tab" class="nav-link fw-semibold text-nowrap" [class.active]="pestanaActiva === 'PERMISOS'"
+              [attr.aria-selected]="pestanaActiva === 'PERMISOS'" (click)="cambiarPestana('PERMISOS')">
         3. Evaluar Permisos
+        <span *ngIf="pendientes > 0" class="badge rounded-pill bg-warning text-dark ms-1">{{ pendientes }}<span class="visually-hidden"> pendientes</span></span>
       </button>
     </li>
-    <li class="nav-item">
-      <button class="nav-link fw-semibold" [class.active]="pestanaActiva === 'INDICADORES'" (click)="pestanaActiva = 'INDICADORES'">
+    <li class="nav-item" role="presentation">
+      <button type="button" role="tab" class="nav-link fw-semibold text-nowrap" [class.active]="pestanaActiva === 'INDICADORES'"
+              [attr.aria-selected]="pestanaActiva === 'INDICADORES'" (click)="cambiarPestana('INDICADORES')">
         4. Control e Indicadores
       </button>
     </li>
   </ul>
 
-  <div *ngIf="pestanaActiva === 'REPORTE'">
-    <div class="row g-2 mb-3">
-      <div class="col-md-4">
-        <label class="small fw-semibold">Filtrar por Área:</label>
-        <select class="form-select form-select-sm" [(ngModel)]="filtroArea">
-          <option value="TODAS">Todas las áreas</option>
-          <option value="Sistemas">Sistemas</option>
-          <option value="Operaciones">Operaciones</option>
-          <option value="Atención al Cliente">Atención al Cliente</option>
+  <!-- ===================== HU-10 REPORTE CONSOLIDADO ===================== -->
+  <section *ngIf="pestanaActiva === 'REPORTE'" role="tabpanel" aria-label="Reporte consolidado">
+    <form class="row g-2 align-items-end mb-3" (ngSubmit)="cargarReporte()">
+      <div class="col-6 col-md-2">
+        <label class="small fw-semibold" for="f-area">Área</label>
+        <select id="f-area" name="area" class="form-select form-select-sm" [(ngModel)]="filtroArea">
+          <option [ngValue]="'TODAS'">Todas</option>
+          <option *ngFor="let a of areas" [ngValue]="a.area_id">{{ a.nombre }}</option>
         </select>
       </div>
-      <div class="col-md-4">
-        <label class="small fw-semibold">Filtrar por Modalidad:</label>
-        <select class="form-select form-select-sm" [(ngModel)]="filtroJornada">
-          <option value="TODAS">Todas (Full / Semi / Part Time)</option>
-          <option value="FULL_TIME">FULL_TIME</option>
-          <option value="SEMI_FULL">SEMI_FULL</option>
-          <option value="PART_TIME">PART_TIME</option>
+      <div class="col-6 col-md-2">
+        <label class="small fw-semibold" for="f-jornada">Modalidad</label>
+        <select id="f-jornada" name="jornada" class="form-select form-select-sm" [(ngModel)]="filtroJornada">
+          <option value="TODAS">Todas</option>
+          <option value="FULL_TIME">Full Time</option>
+          <option value="SEMI_FULL">Semi Full</option>
+          <option value="PART_TIME">Part Time</option>
         </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="small fw-semibold" for="f-estado">Estado</label>
+        <select id="f-estado" name="estado" class="form-select form-select-sm" [(ngModel)]="filtroEstado">
+          <option value="TODOS">Todos</option>
+          <option value="PUNTUAL">Puntual</option>
+          <option value="TARDANZA">Tardanza</option>
+          <option value="FALTA">Falta</option>
+          <option value="JUSTIFICADO">Justificado</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="small fw-semibold" for="f-desde">Desde</label>
+        <input id="f-desde" name="desde" type="date" class="form-control form-control-sm" [(ngModel)]="filtroDesde">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="small fw-semibold" for="f-hasta">Hasta</label>
+        <input id="f-hasta" name="hasta" type="date" class="form-control form-control-sm" [(ngModel)]="filtroHasta">
+      </div>
+      <div class="col-6 col-md-2 d-flex gap-1">
+        <button type="submit" class="btn btn-primary btn-sm flex-fill" [disabled]="cargandoReporte">
+          <i class="bi bi-funnel me-1" aria-hidden="true"></i>Filtrar
+        </button>
+        <button type="button" class="btn btn-outline-success btn-sm" (click)="exportarReporteCSV()" [disabled]="!reporte.length"
+                title="Exportar a CSV" aria-label="Exportar reporte a CSV">
+          <i class="bi bi-download" aria-hidden="true"></i>
+        </button>
+      </div>
+    </form>
+
+    <p class="small text-muted mb-2">{{ reporte.length }} registro(s)</p>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle small">
+        <caption class="visually-hidden">Reporte consolidado de asistencia del equipo</caption>
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Colaborador</th>
+            <th scope="col">Área / Jornada</th>
+            <th scope="col">Fecha</th>
+            <th scope="col">Ingreso / Salida</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Observación Sistema</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="cargandoReporte"><td colspan="6" class="text-center py-3"><span class="spinner-border spinner-border-sm" role="status" aria-label="Cargando"></span></td></tr>
+          <tr *ngFor="let a of reporte">
+            <td class="fw-semibold">
+              {{ a.colaborador }}
+              <span class="badge bg-secondary ms-1">{{ a.rol }}</span>
+              <div class="small text-muted fw-normal" *ngIf="esCoordinador && a.supervisor_nombre">Sup: {{ a.supervisor_nombre }}</div>
+            </td>
+            <td>{{ a.area }} <span class="badge bg-info text-dark ms-1">{{ a.tipo_jornada }}</span></td>
+            <td class="text-nowrap">{{ a.fecha }}</td>
+            <td class="text-nowrap">{{ a.hora_ingreso || '--:--' }} / {{ a.hora_salida || '--:--' }}</td>
+            <td><span class="badge estado-{{ a.estado | lowercase }}">{{ a.estado }}</span>
+              <div *ngIf="a.minutos_tardanza > 0" class="small text-muted">{{ a.minutos_tardanza }} min</div></td>
+            <td class="text-muted">{{ a.observacion_sistema || 'OK' }}</td>
+          </tr>
+          <tr *ngIf="!cargandoReporte && reporte.length === 0">
+            <td colspan="6" class="text-center text-muted py-3">No hay registros para los filtros seleccionados.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== HU-08 / HU-09 PROGRAMACIÓN ===================== -->
+  <section *ngIf="pestanaActiva === 'PROGRAMACION'" role="tabpanel" aria-label="Programación semanal">
+    <h2 class="h6 fw-bold mb-2">Asignación Individual</h2>
+    <div class="row g-3 align-items-end bg-light p-3 rounded border mb-4">
+      <div class="col-12 col-md-3">
+        <label class="form-label small fw-semibold" for="p-usuario">{{ esCoordinador ? 'Asesor / Supervisor' : 'Asesor asignado' }}</label>
+        <select id="p-usuario" class="form-select" [(ngModel)]="progUsuarioId">
+          <option *ngFor="let u of colaboradores" [ngValue]="u.usuario_id">
+            {{ u.nombres }} {{ u.apellidos }} ({{ u.rol }} - {{ u.tipo_jornada }})
+          </option>
+        </select>
+      </div>
+      <div class="col-12 col-md-3">
+        <label class="form-label small fw-semibold" for="p-rango">Rango horario semanal</label>
+        <select id="p-rango" class="form-select" [(ngModel)]="progRangoId">
+          <option *ngFor="let r of rangos" [ngValue]="r.rango_id">{{ r.etiqueta }}</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-semibold" for="p-inicio">Inicio semana (lunes)</label>
+        <input id="p-inicio" type="date" class="form-control" [(ngModel)]="progInicioSemana" (change)="cargarProgramacionEquipo()">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-semibold" for="p-descanso">Día de descanso</label>
+        <select id="p-descanso" class="form-select" [(ngModel)]="progDiaDescanso">
+          <option *ngFor="let d of [1,2,3,4,5,6,7]" [ngValue]="d">{{ diasSemana[d] }}</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-2">
+        <button type="button" class="btn btn-primary w-100 fw-semibold" (click)="guardarProgramacion()" [disabled]="guardando">
+          Asignar turno
+        </button>
+      </div>
+    </div>
+
+    <h2 class="h6 fw-bold mb-2">Carga masiva por archivo (CSV)</h2>
+    <div class="bg-light p-3 rounded border mb-4">
+      <div class="row g-3 align-items-center">
+        <div class="col-12 col-md-4">
+          <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold w-100" (click)="descargarPlantillaCSV()">
+            <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Descargar plantilla de la semana
+          </button>
+        </div>
+        <div class="col-12 col-md-8">
+          <label class="visually-hidden" for="archivo-csv">Archivo CSV de programación</label>
+          <input id="archivo-csv" type="file" class="form-control form-control-sm" accept=".csv,text/csv"
+                 (change)="cargarProgramacionMasiva($event)" [disabled]="guardando">
+        </div>
+      </div>
+      <div class="mt-3 pt-2 border-top small text-muted">
+        <strong>Columnas:</strong> <code>dni</code> (8 dígitos) | <code>inicio_semana</code> (AAAA-MM-DD, lunes) |
+        <code>rango_id</code> (<span *ngFor="let r of rangos; let last = last"><strong>{{ r.rango_id }}</strong>: {{ r.etiqueta }}<span *ngIf="!last">, </span></span>) |
+        <code>dia_descanso</code> (1 = Lun … 7 = Dom). Separador <code>,</code> o <code>;</code>.
+      </div>
+
+      <div *ngIf="resultadoCarga && resultadoCarga.con_error > 0" class="mt-3">
+        <p class="small fw-semibold mb-1">Filas con observaciones:</p>
+        <ul class="small mb-0">
+          <ng-container *ngFor="let d of resultadoCarga.detalle">
+            <li *ngIf="d.resultado === 'ERROR'">Fila {{ d.fila }} ({{ d.dni || 'sin DNI' }}): {{ d.mensaje }}</li>
+          </ng-container>
+        </ul>
+      </div>
+    </div>
+
+    <h2 class="h6 fw-bold mb-2">Programación de la semana {{ progInicioSemana }}</h2>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle small">
+        <caption class="visually-hidden">Programación del equipo para la semana seleccionada</caption>
+        <thead class="table-light">
+          <tr><th scope="col">Colaborador</th><th scope="col">Rol</th><th scope="col">Turno</th><th scope="col">Descanso</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let p of programacionEquipo">
+            <td>{{ p.nombres }} {{ p.apellidos }}</td>
+            <td>{{ p.rol }}</td>
+            <td>{{ p.etiqueta || 'Sin programación' }}</td>
+            <td>{{ p.dia_descanso ? diasSemana[p.dia_descanso] : '-' }}</td>
+          </tr>
+          <tr *ngIf="programacionEquipo.length === 0"><td colspan="4" class="text-muted text-center">Seleccione un lunes para ver la programación.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== HU-07 PERMISOS ===================== -->
+  <section *ngIf="pestanaActiva === 'PERMISOS'" role="tabpanel" aria-label="Evaluación de permisos">
+    <div class="d-flex justify-content-end mb-2">
+      <label class="small fw-semibold me-2 align-self-center" for="f-permisos">Mostrar:</label>
+      <select id="f-permisos" class="form-select form-select-sm w-auto" [(ngModel)]="filtroPermisos" (change)="cargarPermisos()">
+        <option value="PENDIENTE">Solo pendientes</option>
+        <option value="TODOS">Todas las solicitudes</option>
+      </select>
+    </div>
+    <div class="table-responsive">
+      <table class="table align-middle small">
+        <caption class="visually-hidden">Solicitudes de permiso del equipo</caption>
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Colaborador</th>
+            <th scope="col">Tipo / Fechas</th>
+            <th scope="col">Motivo</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Observación (obligatoria al rechazar)</th>
+            <th scope="col">Acción</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let p of permisos">
+            <td class="fw-semibold">
+              {{ p.colaborador }} <span class="badge bg-secondary ms-1">{{ p.rol }}</span>
+              <div class="small text-muted fw-normal">{{ p.area }}</div>
+            </td>
+            <td class="text-nowrap"><strong>{{ p.tipo }}</strong><br><span class="text-muted">{{ p.fecha_inicio }} al {{ p.fecha_fin }}</span></td>
+            <td>{{ p.motivo }}</td>
+            <td><span class="badge permiso-{{ p.estado | lowercase }}">{{ p.estado }}</span></td>
+            <td>
+              <label class="visually-hidden" [attr.for]="'obs-' + p.permiso_id">Observación para la solicitud {{ p.permiso_id }}</label>
+              <input [id]="'obs-' + p.permiso_id" type="text" class="form-control form-control-sm" maxlength="300"
+                     [(ngModel)]="observaciones[p.permiso_id]" [disabled]="p.estado !== 'PENDIENTE'"
+                     [placeholder]="p.observacion_rrhh || 'Escribir observación...'">
+            </td>
+            <td>
+              <div class="d-flex gap-1" *ngIf="p.estado === 'PENDIENTE'; else evaluado">
+                <button type="button" class="btn btn-success btn-sm" [disabled]="evaluando === p.permiso_id" (click)="decidirPermiso(p, 'APROBADO')">Aprobar</button>
+                <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="evaluando === p.permiso_id" (click)="decidirPermiso(p, 'RECHAZADO')">Rechazar</button>
+              </div>
+              <ng-template #evaluado><span class="text-muted small">Evaluado</span></ng-template>
+            </td>
+          </tr>
+          <tr *ngIf="permisos.length === 0">
+            <td colspan="6" class="text-center text-muted py-3">No hay solicitudes {{ filtroPermisos === 'PENDIENTE' ? 'pendientes' : '' }} en tu equipo.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== HU-11 INDICADORES ===================== -->
+  <section *ngIf="pestanaActiva === 'INDICADORES'" role="tabpanel" aria-label="Control e indicadores">
+    <div class="row g-3 align-items-end bg-light p-3 rounded border mb-4">
+      <div class="col-12 col-md-4" *ngIf="esCoordinador">
+        <label class="form-label small fw-semibold mb-1" for="i-sup">Segmentar por supervisor</label>
+        <select id="i-sup" class="form-select form-select-sm" [(ngModel)]="filtroIndSupervisorId" (change)="onCambioSupervisorIndicador()">
+          <option [ngValue]="'TODOS'">Todos los supervisores</option>
+          <option *ngFor="let s of listaSupervisores" [ngValue]="s.usuario_id">{{ s.nombres }} {{ s.apellidos }} ({{ s.area }})</option>
+        </select>
+      </div>
+      <div class="col-12" [class.col-md-4]="esCoordinador" [class.col-md-8]="!esCoordinador">
+        <label class="form-label small fw-semibold mb-1" for="i-ase">Segmentar por asesor</label>
+        <select id="i-ase" class="form-select form-select-sm" [(ngModel)]="filtroIndAsesorId" (change)="cargarIndicadores()">
+          <option [ngValue]="'TODOS'">Todos los asesores</option>
+          <option *ngFor="let a of listaAsesores" [ngValue]="a.usuario_id">{{ a.nombres }} {{ a.apellidos }} ({{ a.tipo_jornada }})</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-4 text-md-end">
+        <button type="button" class="btn btn-success btn-sm fw-semibold w-100" (click)="descargarIndicadoresCSV()">
+          <i class="bi bi-download me-1" aria-hidden="true"></i>Descargar data (CSV)
+        </button>
+      </div>
+    </div>
+
+    <ng-container *ngIf="esCoordinador">
+      <ng-container *ngTemplateOutlet="bloqueIndicadores; context: { $implicit: indicadoresSupervisores, titulo: 'Acumulado de Supervisores', icono: 'bi-person-badge', sufijo: 'Sup.' }"></ng-container>
+    </ng-container>
+    <ng-container *ngTemplateOutlet="bloqueIndicadores; context: { $implicit: indicadoresAsesores, titulo: 'Acumulado de Asesores', icono: 'bi-people', sufijo: 'Asesores' }"></ng-container>
+  </section>
+</div>
+
+<ng-template #bloqueIndicadores let-ind let-titulo="titulo" let-icono="icono" let-sufijo="sufijo">
+  <div class="mb-4">
+    <h2 class="h6 fw-bold text-primary mb-2"><i class="bi {{ icono }} me-1" aria-hidden="true"></i>{{ titulo }}</h2>
+    <div class="row g-2 mb-3">
+      <div class="col-6 col-md-3">
+        <div class="p-2 px-3 rounded border bg-light h-100">
+          <div class="small text-muted">Puntualidad {{ sufijo }}</div>
+          <div class="fs-5 fw-bold text-success">{{ ind.kpis.porcentaje_puntualidad }}%</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-2 px-3 rounded border bg-light h-100">
+          <div class="small text-muted">Tardanza acumulada</div>
+          <div class="fs-5 fw-bold text-warning">{{ ind.kpis.minutos_tardanza }} min <span class="fs-6 text-muted">({{ ind.kpis.tiempo_deuda }})</span></div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-2 px-3 rounded border bg-light h-100">
+          <div class="small text-muted">Faltas / Justificadas</div>
+          <div class="fs-5 fw-bold text-danger">{{ ind.kpis.faltas }} <span class="fs-6 text-info">/ {{ ind.kpis.justificados }}</span></div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-2 px-3 rounded border bg-light h-100">
+          <div class="small text-muted">Permisos aprobados</div>
+          <div class="fs-5 fw-bold text-primary">{{ ind.kpis.permisos_aprobados }}</div>
+        </div>
       </div>
     </div>
 
     <div class="table-responsive">
       <table class="table table-hover align-middle small">
+        <caption class="visually-hidden">{{ titulo }}</caption>
         <thead class="table-light">
           <tr>
-            <th>Colaborador</th>
-            <th>Área / Jornada</th>
-            <th>Fecha</th>
-            <th>Ingreso / Salida</th>
-            <th>Estado</th>
-            <th>Observación Sistema</th>
+            <th scope="col">Colaborador</th>
+            <th scope="col">Área / Modalidad</th>
+            <th scope="col" class="text-center">Puntuales</th>
+            <th scope="col" class="text-center">Tardanzas</th>
+            <th scope="col" class="text-center">Min. tardanza (hh:mm)</th>
+            <th scope="col" class="text-center">Faltas</th>
+            <th scope="col" class="text-center">Justif.</th>
+            <th scope="col" class="text-center">% Asistencia</th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let a of asistenciasFiltradas">
+          <tr *ngFor="let item of ind.detalle">
             <td class="fw-semibold">
-              {{ obtenerUsuario(a.usuario_id)?.nombres }} {{ obtenerUsuario(a.usuario_id)?.apellidos }}
-              <span class="badge bg-secondary ms-1">{{ obtenerUsuario(a.usuario_id)?.rol }}</span>
-              <div class="small text-muted fw-normal" *ngIf="usuarioSesion?.rol === 'COORDINADOR_OPERACIONES' && obtenerUsuario(a.usuario_id)?.supervisor_id">
-                Sup: {{ obtenerUsuario(obtenerUsuario(a.usuario_id)!.supervisor_id!)?.nombres }} {{ obtenerUsuario(obtenerUsuario(a.usuario_id)!.supervisor_id!)?.apellidos }}
-              </div>
+              {{ item.nombres }} {{ item.apellidos }}
+              <div class="small text-muted fw-normal" *ngIf="esCoordinador && item.rol === 'ASESOR' && item.supervisor_nombre">Sup: {{ item.supervisor_nombre }}</div>
             </td>
-            <td>
-              {{ obtenerUsuario(a.usuario_id)?.area }}
-              <span class="badge bg-info text-dark ms-1">{{ obtenerUsuario(a.usuario_id)?.tipo_jornada }}</span>
+            <td>{{ item.area }} <span class="badge bg-info text-dark ms-1">{{ item.tipo_jornada }}</span></td>
+            <td class="text-center text-success fw-bold">{{ item.puntuales }}</td>
+            <td class="text-center text-warning fw-bold">{{ item.tardanzas }}</td>
+            <td class="text-center">
+              <span class="fw-semibold" [class.text-danger]="item.minutos_tardanza > 0">{{ item.minutos_tardanza }} min</span>
+              <span class="text-muted small"> ({{ item.tiempo_deuda }})</span>
             </td>
-            <td>{{ a.fecha }}</td>
-            <td>{{ a.hora_ingreso || '--:--' }} / {{ a.hora_salida || '--:--' }}</td>
-            <td>
-              <span class="badge"
-                    [ngClass]="{
-                      'bg-success': a.estado === 'PUNTUAL',
-                      'bg-warning text-dark': a.estado === 'TARDANZA',
-                      'bg-danger': a.estado === 'FALTA'
-                    }">
-                {{ a.estado }}
-              </span>
-            </td>
-            <td class="text-muted">{{ a.observacion_sistema || 'OK' }}</td>
+            <td class="text-center text-danger fw-bold">{{ item.faltas }}</td>
+            <td class="text-center text-info fw-semibold">{{ item.justificados }}</td>
+            <td class="text-center"><span class="badge {{ claseEfectividad(item.efectividad) }}">{{ item.efectividad }}%</span></td>
           </tr>
+          <tr *ngIf="ind.detalle.length === 0"><td colspan="8" class="text-center text-muted py-3">Sin datos para el segmento seleccionado.</td></tr>
         </tbody>
       </table>
     </div>
   </div>
-
-  <div *ngIf="pestanaActiva === 'PROGRAMACION'">
-    <h6 class="fw-bold mb-2">Asignación Individual</h6>
-    <div class="row g-3 align-items-end bg-light p-3 rounded border mb-4">
-      <div class="col-md-3">
-        <label class="form-label small fw-semibold">
-          {{ usuarioSesion?.rol === 'SUPERVISOR' ? 'Asesor Asignado' : 'Asesor / Supervisor' }}
-        </label>
-        <select class="form-select" [(ngModel)]="progUsuarioId">
-          <option *ngFor="let u of usuariosGestionables" [value]="u.usuario_id">
-            {{ u.nombres }} {{ u.apellidos }} ({{ u.rol }} - {{ u.tipo_jornada }})
-          </option>
-        </select>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label small fw-semibold">Rango Horario Semanal</label>
-        <select class="form-select" [(ngModel)]="progRangoId">
-          <option *ngFor="let r of asistenciaService.rangosHorarios" [value]="r.rango_id">
-            {{ r.etiqueta }}
-          </option>
-        </select>
-      </div>
-      <div class="col-md-2">
-        <label class="form-label small fw-semibold">Inicio Semana</label>
-        <input type="date" class="form-control" [(ngModel)]="progInicioSemana">
-      </div>
-      <div class="col-md-2">
-        <label class="form-label small fw-semibold">Día Descanso</label>
-        <select class="form-select" [(ngModel)]="progDiaDescanso">
-          <option [value]="1">Lunes</option>
-          <option [value]="2">Martes</option>
-          <option [value]="3">Miércoles</option>
-          <option [value]="4">Jueves</option>
-          <option [value]="5">Viernes</option>
-          <option [value]="6">Sábado</option>
-          <option [value]="7">Domingo</option>
-        </select>
-      </div>
-      <div class="col-md-2">
-        <button class="btn btn-primary w-100 fw-semibold" (click)="guardarProgramacion()">
-          Asignar Turno
-        </button>
-      </div>
-    </div>
-
-    <h6 class="fw-bold mb-2">Carga Masiva por Archivo (CSV)</h6>
-    <div class="bg-light p-3 rounded border">
-      <div class="row g-3 align-items-center">
-        <div class="col-md-4">
-          <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold w-100" (click)="descargarPlantillaCSV()">
-            <i class="bi bi-file-earmark-spreadsheet me-1"></i>Descargar Plantilla CSV
-          </button>
-        </div>
-        <div class="col-md-8">
-          <input type="file" class="form-control form-control-sm" accept=".csv" (change)="cargarProgramacionMasiva($event)">
-        </div>
-      </div>
-
-      <div class="mt-3 pt-2 border-top small text-muted">
-        <strong>Referencia de columnas:</strong>
-        <code>dni</code> (8 dígitos) | <code>inicio_semana</code> (AAAA-MM-DD) |
-        <code>rango_id</code> (
-        <span *ngFor="let r of asistenciaService.rangosHorarios; let last = last">
-          <strong>{{ r.rango_id }}</strong>: {{ r.etiqueta }}<span *ngIf="!last">, </span>
-        </span>
-        ) | <code>dia_descanso</code> (1=Lun ... 7=Dom)
-      </div>
-    </div>
-  </div>
-
-  <div *ngIf="pestanaActiva === 'PERMISOS'">
-    <div class="table-responsive">
-      <table class="table align-middle small">
-        <thead class="table-light">
-          <tr>
-            <th>Colaborador</th>
-            <th>Tipo / Fechas</th>
-            <th>Motivo</th>
-            <th>Estado</th>
-            <th>Observación Operaciones (Obligatoria al rechazar)</th>
-            <th>Acción</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let p of permisosFiltrados">
-            <td class="fw-semibold">
-              {{ obtenerUsuario(p.usuario_id)?.nombres }} {{ obtenerUsuario(p.usuario_id)?.apellidos }}
-              <span class="badge bg-secondary ms-1">{{ obtenerUsuario(p.usuario_id)?.rol }}</span>
-            </td>
-            <td>
-              <strong>{{ p.tipo }}</strong><br>
-              <span class="text-muted">{{ p.fecha_inicio }} al {{ p.fecha_fin }}</span>
-            </td>
-            <td>{{ p.motivo }}</td>
-            <td>
-              <span class="badge"
-                    [ngClass]="{
-                      'bg-secondary': p.estado === 'PENDIENTE',
-                      'bg-success': p.estado === 'APROBADO',
-                      'bg-danger': p.estado === 'RECHAZADO'
-                    }">
-                {{ p.estado }}
-              </span>
-            </td>
-            <td>
-              <input type="text" class="form-control form-control-sm"
-                     [(ngModel)]="observaciones[p.permiso_id!]"
-                     [placeholder]="p.observacion_rrhh || 'Escribir observación...'">
-            </td>
-            <td>
-              <div class="d-flex gap-1">
-                <button class="btn btn-success btn-sm" (click)="decidirPermiso(p.permiso_id!, 'APROBADO')">Aprobar</button>
-                <button class="btn btn-outline-danger btn-sm" (click)="decidirPermiso(p.permiso_id!, 'RECHAZADO')">Rechazar</button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <div *ngIf="pestanaActiva === 'INDICADORES'">
-    <!-- Barra de Segmentadores y Botón de Descarga -->
-    <div class="row g-3 align-items-end bg-light p-3 rounded border mb-4">
-      <div class="col-md-4" *ngIf="usuarioSesion?.rol === 'COORDINADOR_OPERACIONES'">
-        <label class="form-label small fw-semibold mb-1">Segmentar por Supervisor:</label>
-        <select class="form-select form-select-sm"
-                [(ngModel)]="filtroIndSupervisorId"
-                (change)="onCambioSupervisorIndicador()">
-          <option value="TODOS">Todos los Supervisores</option>
-          <option *ngFor="let s of listaSupervisoresDisponibles" [value]="s.usuario_id">
-            {{ s.nombres }} {{ s.apellidos }} ({{ s.area }})
-          </option>
-        </select>
-      </div>
-
-      <div [ngClass]="usuarioSesion?.rol === 'COORDINADOR_OPERACIONES' ? 'col-md-4' : 'col-md-8'">
-        <label class="form-label small fw-semibold mb-1">Segmentar por Asesor:</label>
-        <select class="form-select form-select-sm" [(ngModel)]="filtroIndAsesorId">
-          <option value="TODOS">Todos los Asesores</option>
-          <option *ngFor="let a of listaAsesoresDisponibles" [value]="a.usuario_id">
-            {{ a.nombres }} {{ a.apellidos }} ({{ a.tipo_jornada }})
-          </option>
-        </select>
-      </div>
-
-      <div class="col-md-4 text-md-end">
-        <button type="button" class="btn btn-success btn-sm fw-semibold w-100" (click)="descargarIndicadoresCSV()">
-          <i class="bi bi-download me-1"></i>Descargar Data (CSV)
-        </button>
-      </div>
-    </div>
-
-    <!-- BLOQUE 1: ACUMULADO SUPERVISORES (Solo visible para Coordinador de Operaciones) -->
-    <div class="mb-4" *ngIf="usuarioSesion?.rol === 'COORDINADOR_OPERACIONES'">
-      <h6 class="fw-bold text-primary mb-2">
-        <i class="bi bi-person-badge me-1"></i>Acumulado de Supervisores
-      </h6>
-
-      <div class="row g-2 mb-3">
-        <div class="col-md-3 col-6">
-          <div class="p-2 px-3 rounded border bg-light">
-            <div class="small text-muted">Puntualidad Sup.</div>
-            <div class="fs-5 fw-bold text-success">{{ indicadoresSupervisores.kpis.porcentajePuntualidad }}%</div>
-          </div>
-        </div>
-        <div class="col-md-3 col-6">
-          <div class="p-2 px-3 rounded border bg-light">
-            <div class="small text-muted">Min. Tardanza Sup.</div>
-            <div class="fs-5 fw-bold text-warning">{{ indicadoresSupervisores.kpis.minutosTardanza }} min</div>
-          </div>
-        </div>
-        <div class="col-md-3 col-6">
-          <div class="p-2 px-3 rounded border bg-light">
-            <div class="small text-muted">Faltas Sup.</div>
-            <div class="fs-5 fw-bold text-danger">{{ indicadoresSupervisores.kpis.faltas }}</div>
-          </div>
-        </div>
-        <div class="col-md-3 col-6">
-          <div class="p-2 px-3 rounded border bg-light">
-            <div class="small text-muted">Permisos Aprob.</div>
-            <div class="fs-5 fw-bold text-primary">{{ indicadoresSupervisores.kpis.permisosAprobados }}</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="table-responsive">
-        <table class="table table-hover align-middle small">
-          <thead class="table-light">
-            <tr>
-              <th>Supervisor</th>
-              <th>Área / Modalidad</th>
-              <th class="text-center">Puntuales</th>
-              <th class="text-center">Tardanzas</th>
-              <th class="text-center">Min. Tardanza (hh:mm)</th>
-              <th class="text-center">Faltas</th>
-              <th class="text-center">Permisos</th>
-              <th class="text-center">% Asistencia</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let item of indicadoresSupervisores.detalle">
-              <td class="fw-semibold">{{ item.usuario.nombres }} {{ item.usuario.apellidos }}</td>
-              <td>{{ item.usuario.area }} <span class="badge bg-info text-dark ms-1">{{ item.usuario.tipo_jornada }}</span></td>
-              <td class="text-center text-success fw-bold">{{ item.puntuales }}</td>
-              <td class="text-center text-warning fw-bold">{{ item.tardanzas }}</td>
-              <td class="text-center">
-                <span class="fw-semibold" [class.text-danger]="item.minutosTardanza > 0">{{ item.minutosTardanza }} min</span>
-                <span class="text-muted small"> ({{ item.tiempoDeuda }})</span>
-              </td>
-              <td class="text-center text-danger fw-bold">{{ item.faltas }}</td>
-              <td class="text-center text-primary fw-semibold">{{ item.permisosAprobados }}</td>
-              <td class="text-center">
-                <span class="badge"
-                      [ngClass]="{
-                        'bg-success': item.efectividad >= 90,
-                        'bg-warning text-dark': item.efectividad >= 75 && item.efectividad < 90,
-                        'bg-danger': item.efectividad < 75
-                      }">
-                  {{ item.efectividad }}%
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- BLOQUE 2: ACUMULADO ASESORES -->
-    <div>
-      <h6 class="fw-bold text-dark mb-2">
-        <i class="bi bi-people me-1"></i>Acumulado de Asesores
-      </h6>
-
-      <div class="row g-2 mb-3">
-        <div class="col-md-3 col-6">
-          <div class="p-2 px-3 rounded border bg-light">
-            <div class="small text-muted">Puntualidad Asesores</div>
-            <div class="fs-5 fw-bold text-success">{{ indicadoresAsesores.kpis.porcentajePuntualidad }}%</div>
-          </div>
-        </div>
-        <div class="col-md-3 col-6">
-          <div class="p-2 px-3 rounded border bg-light">
-            <div class="small text-muted">Min. Tardanza Asesores</div>
-            <div class="fs-5 fw-bold text-warning">{{ indicadoresAsesores.kpis.minutosTardanza }} min</div>
-          </div>
-        </div>
-        <div class="col-md-3 col-6">
-          <div class="p-2 px-3 rounded border bg-light">
-            <div class="small text-muted">Faltas Asesores</div>
-            <div class="fs-5 fw-bold text-danger">{{ indicadoresAsesores.kpis.faltas }}</div>
-          </div>
-        </div>
-        <div class="col-md-3 col-6">
-          <div class="p-2 px-3 rounded border bg-light">
-            <div class="small text-muted">Permisos Aprob.</div>
-            <div class="fs-5 fw-bold text-primary">{{ indicadoresAsesores.kpis.permisosAprobados }}</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="table-responsive">
-        <table class="table table-hover align-middle small">
-          <thead class="table-light">
-            <tr>
-              <th>Asesor</th>
-              <th>Modalidad</th>
-              <th class="text-center">Puntuales</th>
-              <th class="text-center">Tardanzas</th>
-              <th class="text-center">Min. Tardanza (hh:mm)</th>
-              <th class="text-center">Faltas</th>
-              <th class="text-center">Permisos</th>
-              <th class="text-center">% Asistencia</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let item of indicadoresAsesores.detalle">
-              <td class="fw-semibold">
-                {{ item.usuario.nombres }} {{ item.usuario.apellidos }}
-                <div class="small text-muted fw-normal" *ngIf="usuarioSesion?.rol === 'COORDINADOR_OPERACIONES' && item.usuario.supervisor_id">
-                  Sup: {{ obtenerUsuario(item.usuario.supervisor_id)?.nombres }} {{ obtenerUsuario(item.usuario.supervisor_id)?.apellidos }}
-                </div>
-              </td>
-              <td><span class="badge bg-info text-dark">{{ item.usuario.tipo_jornada }}</span></td>
-              <td class="text-center text-success fw-bold">{{ item.puntuales }}</td>
-              <td class="text-center text-warning fw-bold">{{ item.tardanzas }}</td>
-              <td class="text-center">
-                <span class="fw-semibold" [class.text-danger]="item.minutosTardanza > 0">{{ item.minutosTardanza }} min</span>
-                <span class="text-muted small"> ({{ item.tiempoDeuda }})</span>
-              </td>
-              <td class="text-center text-danger fw-bold">{{ item.faltas }}</td>
-              <td class="text-center text-primary fw-semibold">{{ item.permisosAprobados }}</td>
-              <td class="text-center">
-                <span class="badge"
-                      [ngClass]="{
-                        'bg-success': item.efectividad >= 90,
-                        'bg-warning text-dark': item.efectividad >= 75 && item.efectividad < 90,
-                        'bg-danger': item.efectividad < 75
-                      }">
-                  {{ item.efectividad }}%
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-</div>
+</ng-template>

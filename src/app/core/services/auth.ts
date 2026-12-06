@@ -1,164 +1,104 @@
-import { Injectable, signal } from '@angular/core';
-import { Usuario } from '../models/usuario';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable, map, tap } from 'rxjs';
+import { API_URL } from '../config/api.config';
+import { Area, RegistroUsuario, RespuestaLogin, RolUsuario, Usuario } from '../models/usuario';
 
+const CLAVE_TOKEN = 'ps_token';
+const CLAVE_USUARIO = 'ps_usuario';
+export const ROLES_GESTION: RolUsuario[] = ['SUPERVISOR', 'COORDINADOR_OPERACIONES'];
+
+/**
+ * HU-01 / HU-02: autenticación con JWT emitido por la Lambda partner-auth.
+ * El token se guarda en sessionStorage (se elimina al cerrar el navegador) y
+ * el interceptor lo envía como "Authorization: Bearer <token>".
+ */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly STORAGE_USERS = 'asiscorp_usuarios_v4';
-  private readonly STORAGE_SESSION = 'asiscorp_sesion';
+  private http = inject(HttpClient);
 
-  usuarioActual = signal<Usuario | null>(null);
+  readonly usuarioActual = signal<Usuario | null>(this.leerUsuario());
+  readonly esGestor = computed(() => {
+    const u = this.usuarioActual();
+    return !!u && ROLES_GESTION.includes(u.rol);
+  });
 
-  private usuariosIniciales: Usuario[] = [
-    {
-      usuario_id: 1,
-      dni: '72345678',
-      nombres: 'Robin',
-      apellidos: 'Gutierrez',
-      correo: 'robin.asesor@asiscorp.pe',
-      password: '123456',
-      area: 'Operaciones',
-      rol: 'ASESOR',
-      tipo_jornada: 'FULL_TIME',
-      supervisor_id: 2,
-      acepto_ley_datos: true,
-      activo: true
-    },
-    {
-      usuario_id: 2,
-      dni: '45678912',
-      nombres: 'Laura',
-      apellidos: 'Mendoza',
-      correo: 'laura.supervisor@asiscorp.pe',
-      password: '123456',
-      area: 'Operaciones',
-      rol: 'SUPERVISOR',
-      tipo_jornada: 'FULL_TIME',
-      acepto_ley_datos: true,
-      activo: true
-    },
-    {
-      usuario_id: 3,
-      dni: '41234567',
-      nombres: 'Ricardo',
-      apellidos: 'Salazar',
-      correo: 'ricardo.coordinador@asiscorp.pe',
-      password: '123456',
-      area: 'Operaciones',
-      rol: 'COORDINADOR_OPERACIONES',
-      tipo_jornada: 'FULL_TIME',
-      acepto_ley_datos: true,
-      activo: true
-    },
-    {
-      usuario_id: 4,
-      dni: '71234569',
-      nombres: 'Carlos',
-      apellidos: 'Quispe',
-      correo: 'carlos.quispe@asiscorp.pe',
-      password: '123456',
-      area: 'Operaciones',
-      rol: 'ASESOR',
-      tipo_jornada: 'PART_TIME',
-      supervisor_id: 2,
-      acepto_ley_datos: true,
-      activo: true
-    },
-    {
-      usuario_id: 5,
-      dni: '43987654',
-      nombres: 'Diana',
-      apellidos: 'Paredes',
-      correo: 'diana.supervisor@asiscorp.pe',
-      password: '123456',
-      area: 'Atención al Cliente',
-      rol: 'SUPERVISOR',
-      tipo_jornada: 'FULL_TIME',
-      acepto_ley_datos: true,
-      activo: true
-    },
-    {
-      usuario_id: 6,
-      dni: '74561238',
-      nombres: 'Andrea',
-      apellidos: 'Torres',
-      correo: 'andrea.torres@asiscorp.pe',
-      password: '123456',
-      area: 'Atención al Cliente',
-      rol: 'ASESOR',
-      tipo_jornada: 'SEMI_FULL',
-      supervisor_id: 5,
-      acepto_ley_datos: true,
-      activo: true
-    }
-  ];
-
-  constructor() {
-    if (typeof window !== 'undefined') {
-      if (!localStorage.getItem(this.STORAGE_USERS)) {
-        localStorage.setItem(this.STORAGE_USERS, JSON.stringify(this.usuariosIniciales));
-      }
-      const sesionGuardada = localStorage.getItem(this.STORAGE_SESSION);
-      if (sesionGuardada) {
-        this.usuarioActual.set(JSON.parse(sesionGuardada));
-      }
-    }
-  }
-
-  getUsuarios(): Usuario[] {
-    if (typeof window === 'undefined') return this.usuariosIniciales;
-    return JSON.parse(localStorage.getItem(this.STORAGE_USERS) || '[]');
-  }
-
-  login(correo: string, password: string): Usuario | null {
-    const user = this.getUsuarios().find(
-      u => u.correo.toLowerCase() === correo.trim().toLowerCase() && u.password === password && u.activo
+  login(correo: string, password: string): Observable<Usuario> {
+    return this.http.post<RespuestaLogin>(`${API_URL}/auth/login`, { correo, password }).pipe(
+      tap(r => this.guardarSesion(r.token, r.usuario)),
+      map(r => r.usuario)
     );
-    if (user) {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(this.STORAGE_SESSION, JSON.stringify(user));
-      }
-      this.usuarioActual.set(user);
-      return user;
-    }
-    return null;
   }
 
-  registrar(nuevo: Usuario): { ok: boolean; mensaje: string } {
-    const lista = this.getUsuarios();
-    if (lista.some(u => u.dni === nuevo.dni)) {
-      return { ok: false, mensaje: 'El DNI ingresado ya se encuentra registrado.' };
-    }
-    if (lista.some(u => u.correo.toLowerCase() === nuevo.correo.toLowerCase())) {
-      return { ok: false, mensaje: 'El correo corporativo ya está registrado.' };
-    }
-    nuevo.usuario_id = lista.length + 1;
-    nuevo.rol = 'ASESOR';
-    nuevo.supervisor_id = nuevo.supervisor_id || 2;
-    nuevo.activo = true;
-    lista.push(nuevo);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(this.STORAGE_USERS, JSON.stringify(lista));
-    }
-    return { ok: true, mensaje: 'Asesor registrado correctamente.' };
+  registrar(datos: RegistroUsuario): Observable<{ mensaje: string; usuario: Usuario }> {
+    return this.http.post<{ mensaje: string; usuario: Usuario }>(`${API_URL}/auth/registro`, datos);
   }
 
-  getUsuarioActual(): Usuario | null {
-    if (this.usuarioActual()) return this.usuarioActual();
-    if (typeof window !== 'undefined') {
-      const data = localStorage.getItem(this.STORAGE_SESSION);
-      if (data) {
-        const parsed = JSON.parse(data);
-        this.usuarioActual.set(parsed);
-        return parsed;
-      }
-    }
-    return null;
+  /** Consulta RENIEC (Decolecta) a través de la Lambda: el token nunca llega al navegador. */
+  consultarDni(dni: string): Observable<{ dni: string; nombres: string; apellidos: string }> {
+    return this.http.get<{ dni: string; nombres: string; apellidos: string }>(`${API_URL}/auth/dni/${dni}`);
+  }
+
+  areas(): Observable<Area[]> {
+    return this.http.get<Area[]>(`${API_URL}/auth/areas`);
   }
 
   logout(): void {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem(this.STORAGE_SESSION);
-    }
+    this.almacen()?.removeItem(CLAVE_TOKEN);
+    this.almacen()?.removeItem(CLAVE_USUARIO);
     this.usuarioActual.set(null);
+  }
+
+  getUsuarioActual(): Usuario | null {
+    return this.usuarioActual();
+  }
+
+  getToken(): string | null {
+    const token = this.almacen()?.getItem(CLAVE_TOKEN) ?? null;
+    if (token && this.tokenExpirado(token)) {
+      this.logout();
+      return null;
+    }
+    return token;
+  }
+
+  estaAutenticado(): boolean {
+    return !!this.getToken() && !!this.usuarioActual();
+  }
+
+  rutaInicio(usuario: Usuario | null = this.usuarioActual()): string {
+    return usuario && ROLES_GESTION.includes(usuario.rol) ? '/panel-rrhh' : '/marcacion';
+  }
+
+  private guardarSesion(token: string, usuario: Usuario): void {
+    this.almacen()?.setItem(CLAVE_TOKEN, token);
+    this.almacen()?.setItem(CLAVE_USUARIO, JSON.stringify(usuario));
+    this.usuarioActual.set(usuario);
+  }
+
+  private leerUsuario(): Usuario | null {
+    try {
+      const texto = this.almacen()?.getItem(CLAVE_USUARIO);
+      return texto ? (JSON.parse(texto) as Usuario) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private tokenExpirado(token: string): boolean {
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now();
+    } catch {
+      return true;
+    }
+  }
+
+  private almacen(): Storage | null {
+    try {
+      return typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+    } catch {
+      return null;
+    }
   }
 }
