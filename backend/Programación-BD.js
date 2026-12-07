@@ -1,6 +1,4 @@
-# Bloque D · Base de datos y programación horaria
-**Responsable:** Velásquez Allende, Roberto Aarón  
-**Historias de usuario:** HU-08, HU-09  
+
 const sql=require('mssql');
 const {parse}=require('csv-parse/sync');
 const {response}=require('./lib/http');
